@@ -1,0 +1,183 @@
+# Unreal Engine. How to read a line:  mark  English forms ~ how it is misheard = Russian (what it is) < other ways to say it in Russian
+# "!" alone tells that the talk is about it, "+" needs another one, no mark: an ordinary word, looked up only while the talk is about it. No "=": only tells the topic. "-": looks like a term but never is.
+# "?": a name, so not after "my" or "a" and not before "of". A misheard word with "?" is a real word too: it is not corrected, only hinted at.
+- niagara falls, uv index, bride and groom, spare part, next level, another level, sea level, high level, level of, blueprint for, blueprint of, blueprints of, blueprints for, unreal estate
+! unreal engine, unreal editor, ue five, ue5, ue 5, uefn ~ unreal engines = Unreal Engine < анрил энжин, анрил энджин, анрил эдитор, анриал энжин, анрил, анриал, энриал, уе пять, уешка
++ in unreal, unreal project, unreal five, unreal 5
++ epic games = Epic Games < эпик геймс
+! nanite ~ nan night, nan ite, nanight = Nanite < нанит, нанайт, найнайт
++ lumen ~ loomen = Lumen (освещение) < люмен, лумен
++ niagara ~ nigara = Niagara (система частиц) < ниагара
++ blueprint, blueprints ~ blue print, blue prints = блюпринт < блупринт, блю принт, блу принт
+! blueprint class, blueprint interface, blueprint graph ~ blue print class = блюпринт-класс < блюпринт класс
+! anim blueprint, animation blueprint, anim bp ~ anime blueprint, animal blueprint?, anum blueprint, anim blue print, enum blueprint = аним-блюпринт < аним блюпринт, аним бп
+! level blueprint = блюпринт уровня < левел блюпринт
+! widget blueprint = виджет-блюпринт < виджет блюпринт
+! static mesh, static meshes ~ static mash, static match, statik mesh = статик-меш < статик меш, статик мэш, статикмеш
+! skeletal mesh, skeletal meshes ~ skeletal mash, skeleton mesh, skeletal match = скелетал-меш < скелетал меш, скелетал мэш, скелетный меш
++ mesh, meshes ~ mash? = меш (модель) < меш, мэш
++ poly count, polycount, tri count
+actor, actors = актор (объект на уровне)
+! actor component, scene component = компонент актора
+! spawn actor = заспавнить актор < спавн актор
+spawn, spawns, spawned = спавнить < заспавнить
+pawn, pawns = Pawn (объект, которым управляет игрок или ИИ) < павн, паун
+possess, possessed, possessing, unpossess = взять под управление (игрок или ИИ получает Pawn)
+! player controller, ai controller = плеер-контроллер < плеер контроллер, аи контроллер, эй ай контроллер
+! game mode, gamemode, game mode base = Game Mode (правила игры) < гейм мод, гейммод
+! game instance = Game Instance < гейм инстанс
+! game state, player state
+! character movement, movement component = Character Movement < карактер мувмент, мувмент компонент
+player character = персонаж игрока
+! cast to, casting to = сделать Cast к (приведение типа) < каст ту, кастануть, скастить
+! event tick, tick event = Event Tick (выполняется каждый кадр) < ивент тик, эвент тик
+tick, ticks, ticking = тик (выполнение каждый кадр)
+! event graph = ивент-граф < ивент граф, эвент граф
+! construction script = Construction Script < констракшн скрипт
+! event dispatcher, event dispatchers = ивент-диспетчер < ивент диспетчер, диспатчер
+! begin play, beginplay ~ begging play?, beginning play = BeginPlay < бегин плей, бигин плей
+begin overlap, on overlap, overlap, overlaps = оверлап (пересечение коллизий) < оверлап
++ line trace, line traces, sphere trace, raycast ~ line trays, lion trace? = лайн-трейс (луч) < лайн трейс, лайнтрейс
+collision, collisions, collider = коллизия
+collision preset, collision channel, collision profile = пресет коллизии
+! data asset, data assets = дата-ассет < дата ассет
+! data table, data tables = дата-таблица < дата таблица, дата тейбл
+! data layer, data layers = дата-слой < дата слой, дата леер
+asset, assets = ассет
++ content browser, content drawer = контент-браузер < контент браузер
++ outliner, world outliner = аутлайнер
+details panel = панель деталей
++ viewport, view port = вьюпорт
+gizmo = гизмо
+pivot, pivot point = пивот (точка опоры модели)
++ material instance, material instances, dynamic material = инстанс материала < материал инстанс
++ master material = мастер-материал < мастер материал
++ parent material, material function
+material, materials = материал (внешний вид поверхности)
++ shader, shaders, shader compilation, compiling shaders ~ shaders are compiling = шейдер
++ roughness = рафнес (шероховатость) < рафнес, рафнесс
++ base color, specular map
++ normal map, normal maps = нормалка (карта нормалей) < нормал мап, нормалмапа
++ emissive ~ omissive = эмиссив (свечение) < эмиссив
+displacement = дисплейсмент
++ tessellation, tesselation
++ uv map, uv maps, uvs, u v map, uv unwrap = UV-развёртка < ювишки, развёртка
++ texel density = тексель < тексель денсити
++ virtual texture, virtual textures, texture streaming
++ streaming pool = стриминг-пул (память под текстуры) < стриминг пул
++ render target = рендер-таргет < рендер таргет
++ decal, decals ~ the cal, decalls = декаль
++ substrate = Substrate (новые материалы) < сабстрейт
+! megalights, mega lights = MegaLights < мегалайтс, мега лайтс
++ megascans, mega scans, quixel ~ quick cell = Megascans < мегасканы, квиксель
+fab = Fab (магазин ассетов Epic) < фаб
+marketplace = маркетплейс
++ lightmap, lightmaps, light map, light maps = лайтмапа < лайтмап
+bake, baked, baking, bake the lighting = запечь (рассчитать свет заранее)
+build the lighting, build lighting, lighting build = сбилдить свет (рассчитать освещение)
++ sky light, skylight, directional light, rect light, point light, spot light
++ sky atmosphere, height fog, volumetric fog, volumetric clouds
++ final gather = Final Gather (настройка Lumen) < файнал гезер
++ ray tracing, raytracing, path tracer, path tracing = рейтрейсинг < рейтрейсинг, трассировка лучей, пас трейсинг
++ post process, postprocess = постпроцесс < пост процесс
++ auto exposure, eye adaptation = автоэкспозиция
++ ambient occlusion
++ anti aliasing, tsr, taa, temporal super resolution
++ shadow map, shadow maps, virtual shadow maps, virtual shadow map = карта теней < шадоу мапа
++ distance field, distance fields
++ draw call, draw calls ~ drug calls?, drawer calls = дроколл < дроу колл, дро колл, дроукол
++ cull distance = дистанция отсечения < калл дистанс
++ culling, frustum culling, occlusion culling = каллинг (отсечение невидимого) < каллинг
++ lod, lods, l o d ~ load zero, lots zero = лод < лоды, лод
+! world partition = World Partition < ворлд партишн, ворлд партишен
+! hlod, hlods, one file per actor
++ level streaming, streaming level = стриминг уровней < левел стриминг
++ sublevel, sub level, sublevels = саблевел < саб левел
++ persistent level
+level, levels = уровень (карта в редакторе) < левел
++ level instance, packed level actor
+landscape, landscapes = ландшафт
++ heightmap, height map = карта высот < хайтмапа, хейтмап
++ foliage, foliage tool ~ folliage, full age? = фолиаж (растительность) < фолиаж, фоляж, фолидж
++ grass type, landscape grass
++ pcg, pcg graph, procedural content generation ~ p c g, pcg craft = PCG < писиджи, пи си джи, пэцэгэ
++ spline, splines = сплайн
++ instanced static mesh, ism, hism, instancing = инстансинг < инстансинг
++ geometry script, modeling mode, dynamic mesh
++ chaos physics, chaos destruction, geometry collection
++ physics asset, physical material = физик-ассет < физикс ассет, физик ассет
++ ragdoll, rag doll = рэгдолл < регдолл
+physics constraint, constraint = констрейнт (физическая связь) < констрейнт
++ anim montage, animation montage, montages ~ anime montage = монтаж (анимационный)
+montage = монтаж (анимация)
++ anim notify, anim notifies, animation notify, notify state ~ anime notify, anim notifier = аним-нотифай < аним нотифай, нотифай
+! anim graph, animation graph ~ anime graph, animal graph?, anum graph = аним-граф < аним граф
+! anim instance ~ anime instance = аним-инстанс < аним инстанс
++ blend space, blend spaces, blendspace = бленд-спейс < бленд спейс, блендспейс
++ state machine, state machines = стейт-машина < стейт машина, стейт машин
++ root motion ~ route motion?, root emotion? = рут-моушен < рут моушен, рут моушн
+! control rig ~ control rake?, controlled rig, control rick? = контрол-риг < контрол риг
+! ik rig, ik retargeter ~ i k rig = IK Rig < ик риг, айкей риг
++ retarget, retargeting, retargeted, retargeter = ретаргет < ретаргетинг
+! motion matching = Motion Matching < моушен матчинг, моушн матчинг
+! metahuman, metahumans, meta human ~ met a human?, meta humans = метахьюман < метахуман, мета хьюман
+groom, hair strands = Groom (волосы) < грум
+skeleton, bone, bones
+socket, sockets = сокет (точка крепления на модели)
++ skin weights, weight paint, weight painting, skinning = веса скиннинга < скининг
++ morph target, morph targets = морф-таргет < морф таргет
+! behavior tree, behaviour tree, behavior trees = дерево поведения < бихевиор три, бехавиор три
++ blackboard, blackboard key = блэкборд
+! state tree, statetree = State Tree < стейт три
+! eqs, environment query, ai perception, pawn sensing
+! nav mesh, navmesh, nav meshes ~ nav mash, now mesh?, navy mesh, nab mesh = навмеш < нав меш, навмэш
+! umg = UMG < юэмджи, умг
+widget, widgets = виджет
++ common ui
++ canvas panel, hud
+! enhanced input = Enhanced Input < энхансд инпут
+! input action, input mapping context, mapping context
++ sequencer, level sequence, level sequencer = секвенсор < секвенсер, левел секвенс
++ keyframe, keyframes, key frame = ключевой кадр
++ movie render queue, movie render graph, movie renderer
++ cine camera, camera cut
++ spring arm, camera boom = Spring Arm (штанга камеры) < спринг арм
++ live link, take recorder = Live Link < лайв линк
++ metasound, metasounds, meta sound ~ meta sounds = MetaSound < метасаунд, мета саунд
++ sound cue, sound cues, sound attenuation
+! gameplay ability system, gameplay ability = Gameplay Ability System < геймплей абилити
+! gameplay tag, gameplay tags = геймплей-тег < геймплей тег, геймплей таг
+! gameplay effect
+replication, replicated, replicates, multicast, rpc = репликация (синхронизация по сети) < реплицировать
+! listen server = listen-сервер < лисен сервер
+! dedicated server = выделенный сервер < дедикейтед сервер
+has authority, authority = Has Authority (проверка, что это сервер) < хэз аусорити
+! cook content, cook the content, cooked content, cooking content, cooked build ~ cook the contents = кук контента (подготовка файлов к сборке) < кук контента
+cook, cooked, cooking = кук (подготовка файлов к сборке)
+package the project, package the build = собрать проект
++ packaged build, shipping build, development build, pak file, pak files
++ hot reload = хот-релоад < хот релоад
++ live coding = Live Coding < лайв кодинг
+! uproperty, ufunction, uclass, uobject ~ u property, you property, u function, u class, u object, you object
++ garbage collection, garbage collector = сборщик мусора
++ soft reference, soft object reference, soft references = мягкая ссылка < софт референс
++ hard reference, hard references = жёсткая ссылка < хард референс
++ redirector, redirectors, fix up redirectors = редиректор
+migrate, migrate assets = Migrate (перенос ассетов между проектами)
++ perforce ~ per force? = Perforce < перфорс
++ source control
++ project settings, editor preferences, world settings
++ derived data cache, ddc, shader cache, pso
++ frame time, stat unit, stat gpu, unreal insights
++ scalability, scalability settings
++ play in editor, pie session, standalone game, simulate mode
++ print string = Print String < принт стринг
++ get all actors of class = Get All Actors Of Class < гет олл акторс
++ set timer, timer by event, retriggerable delay
+node, nodes = нода (в графе)
+pin, pins = пин (вход или выход ноды)
++ breakpoint, breakpoints = брейкпоинт
++ vr preview, vr template, open xr
++ root component, scene root = рут-компонент < рут компонент
++ child actor
+expose, exposed, expose on spawn = вынести наружу, сделать параметром

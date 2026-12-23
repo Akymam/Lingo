@@ -1,0 +1,45 @@
+[package]
+name = "lingo"
+version = "2.0.0"
+edition = "2024"
+
+[[bin]]
+name = "Lingo"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["json", "native-tls"] }
+regex = "1"
+sha2 = "0.10"
+fancy-regex = "0.16"
+realfft = "3"
+crossbeam-channel = "0.5"
+windows-core = "0.62"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "accessibility", "unstable-winit-030"] }
+
+[dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Devices_FunctionDiscovery", "Win32_Devices_Properties", "Win32_UI_Shell_PropertiesSystem", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_SystemInformation", "Win32_System_LibraryLoader"]
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+panic = "unwind"
+debug = "line-tables-only"
+
+[profile.dev]
+opt-level = 1
+
+# for checks while working: builds much faster
+[profile.quick]
+inherits = "release"
+lto = "off"
+incremental = true
+codegen-units = 64
+debug = false

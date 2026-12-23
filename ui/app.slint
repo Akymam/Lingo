@@ -1,0 +1,247 @@
+// The window of Lingo: dark, calm, with one yellow accent.
+export struct Row {
+    id: int, mine: bool, speaker: int, who: string, color: color, time: string, head: bool, gap: length,
+    said: string, next: string, note: string, src: string, show-src: bool, by: string, strong: bool, glow: bool, waiting: bool,
+}
+export struct Item { title: string, picked: bool }
+
+global C {
+    out property <color> card: #1C1C1E; out property <color> raised: #2C2C2E; out property <color> picked: #48484A; out property <color> line: #38383A;
+    out property <color> muted: #A1A1A8; out property <color> accent: #FFD60A; out property <color> danger: #FF6961; out property <color> green: #30D158; out property <color> ring: #6C6C70;
+}
+global Tip { in-out property <string> text; in-out property <length> x; in-out property <length> y; }
+
+component Touch inherits TouchArea {
+    in property <string> tip;
+    mouse-cursor: pointer;
+    changed has-hover => { if (tip != "") { if (self.has-hover) { t.running = true; } else { t.running = false; if (Tip.text == tip) { Tip.text = ""; } } } }
+    clicked => { t.running = false; Tip.text = ""; }
+    t := Timer { interval: 600ms; running: false; triggered => { self.running = false; Tip.x = root.absolute-position.x; Tip.y = root.absolute-position.y + root.height + 6px; Tip.text = root.tip; } }
+}
+
+component Btn inherits Rectangle {
+    in property <string> text; in property <color> ink: white; in property <color> fill: C.card; in property <bool> enabled: true; in property <int> weight: 400; in property <length> size: 15px;
+    in property <bool> left: false; in property <length> side: 16px; in property <string> tip; in property <string> label: text;
+    callback clicked();
+    height: 44px; min-width: text == "" ? 0px : t.preferred-width + 2 * side;
+    border-radius: 12px; background: fill; opacity: !enabled ? 0.4 : a.pressed ? 0.6 : a.has-hover ? 0.85 : 1;
+    border-width: 1.5px; border-color: f.has-focus ? white : transparent;
+    accessible-role: button; accessible-label: label; accessible-enabled: enabled; accessible-action-default => { if (enabled) { clicked(); } }
+    t := Text { x: root.left ? root.side : (root.width - self.width) / 2; width: min(self.preferred-width, root.width - 8px); text: root.text; color: root.ink; font-size: root.size; font-weight: root.weight; vertical-alignment: center; overflow: elide; }
+    a := Touch { enabled: root.enabled; tip: root.tip; clicked => { root.clicked(); } }
+    f := FocusScope { enabled: root.enabled; focus-on-click: false; key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; } reject } }
+    @children
+}
+
+component Icon inherits Path { stroke: C.muted; stroke-width: 1.7px; fill: transparent; stroke-line-cap: round; stroke-line-join: round; }
+
+// a whole row to press, with a round tick on the right
+component Tick inherits Rectangle {
+    in property <string> text; in property <string> hint; in property <bool> on; in property <bool> enabled: true; in property <string> tip;
+    callback toggled();
+    border-radius: 12px; background: a.has-hover ? C.raised : transparent; border-width: 1.5px; border-color: f.has-focus ? white : transparent; opacity: enabled ? 1 : 0.4;
+    accessible-role: checkbox; accessible-label: text; accessible-checked: on; accessible-description: hint; accessible-action-default => { if (enabled) { toggled(); } }
+    height: l.preferred-height;
+    a := Touch { enabled: root.enabled; tip: root.tip; clicked => { root.toggled(); } }
+    f := FocusScope { enabled: root.enabled; focus-on-click: false; key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { root.toggled(); return accept; } reject } }
+    l := HorizontalLayout {
+        padding-left: 15px; padding-right: 15px; padding-top: 10px; padding-bottom: 10px; spacing: 12px;
+        VerticalLayout { alignment: center; horizontal-stretch: 1; Text { text: root.text; color: white; } Text { text: root.hint; font-size: 12.5px; color: C.muted; wrap: word-wrap; } }
+        VerticalLayout { alignment: center; horizontal-stretch: 0; Rectangle { width: 24px; height: 24px; border-radius: 12px; border-width: root.on ? 0px : 1.6px; border-color: C.ring; background: root.on ? C.accent : transparent;
+            if root.on: Path { width: 11px; height: 8px; commands: "M 0 4.2 L 3.9 8 L 11 0"; stroke: black; stroke-width: 2.3px; fill: transparent; stroke-line-cap: round; stroke-line-join: round; } } }
+    }
+}
+
+// one of several: the chosen one is raised and has a tick
+component One inherits Rectangle {
+    in property <string> text; in property <bool> on; in property <bool> enabled: true; in property <string> tip; in property <string> menu;
+    callback clicked(); callback forget();
+    height: 30px; border-radius: 8px; background: on ? C.picked : a.has-hover ? #3A3A3C : transparent; border-width: 1.5px; border-color: f.has-focus ? white : transparent; opacity: enabled ? 1 : 0.4; min-width: l.preferred-width + 12px; horizontal-stretch: 1; preferred-width: 60px;
+    accessible-role: radio-button; accessible-label: text; accessible-checked: on; accessible-action-default => { if (enabled) { clicked(); } }
+    l := HorizontalLayout { width: self.preferred-width; spacing: 5px; if root.on: VerticalLayout { alignment: center; Path { width: 9px; height: 7px; commands: "M 0 3.6 L 3.2 6.8 L 9 0"; stroke: C.accent; stroke-width: 2px; fill: transparent; stroke-line-cap: round; stroke-line-join: round; } } Text { text: root.text; color: white; font-size: 13.5px; vertical-alignment: center; } }
+    ContextMenuArea { enabled: root.menu != ""; Menu { MenuItem { title: root.menu; activated => { root.forget(); } } }
+        a := Touch { enabled: root.enabled; tip: root.tip; clicked => { root.clicked(); } } }
+    f := FocusScope { enabled: root.enabled; focus-on-click: false; key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; } reject } }
+}
+component Choice inherits Rectangle {
+    in property <string> name; in property <[string]> items; in property <int> at; callback chosen(int);
+    height: 50px;
+    HorizontalLayout { padding-left: 15px; padding-right: 10px; padding-top: 8px; padding-bottom: 8px;
+        Text { text: root.name; width: 82px; color: white; vertical-alignment: center; }
+        Rectangle { background: C.raised; border-radius: 10px; HorizontalLayout { padding: 2px; for t[i] in root.items: One { text: t; on: i == root.at; clicked => { root.chosen(i); } } } } }
+}
+
+component Card inherits Rectangle { background: C.card; border-radius: 12px; VerticalLayout { @children } }
+component Rule inherits Rectangle { height: 1px; Rectangle { x: 15px; width: parent.width - 15px; height: 1px; background: C.line; } }
+component Head inherits Text { font-size: 13px; color: C.muted; vertical-alignment: bottom; }
+component Small inherits HorizontalLayout { in property <string> text; padding-left: 15px; padding-right: 15px; padding-top: 6px; Text { text: root.text; font-size: 12.5px; color: C.muted; wrap: word-wrap; } }
+
+// a thing that scrolls, with a thin bar
+component Bar inherits Rectangle {
+    in-out property <length> at; in property <length> all; in property <length> seen; callback moved();
+    width: 14px; visible: all > seen + 1px; property <length> size: max(30px, seen / all * self.height); property <length> room: max(1px, self.height - size);
+    Rectangle { x: parent.width - 6px; width: 6px; border-radius: 3px; background: t.has-hover || t.pressed ? #8E8E93 : #636366; height: root.size; y: root.room * (-root.at / max(1px, root.all - root.seen)); }
+    t := TouchArea { property <length> was; pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.was = root.at; } } moved => { root.at = max(root.seen - root.all, min(0px, self.was - (self.mouse-y - self.pressed-y) / root.room * (root.all - root.seen))); root.moved(); } }
+}
+
+component Bubble inherits VerticalLayout {
+    in property <Row> r; in property <length> size; in property <bool> naming; in property <string> old-name; in property <length> room;
+    callback rename(); callback named(string); callback copy();
+    padding-top: r.gap;
+    if r.head: HorizontalLayout {
+        alignment: r.mine ? end : start; padding-left: 14px; padding-right: 14px; padding-bottom: 4px; spacing: 8px;
+        if !root.naming: Text { text: r.who; color: r.color; font-weight: 600; font-size: 13px; vertical-alignment: center; accessible-role: text;
+            if r.speaker > 0: Touch { tip: "Нажми, чтобы подписать имя"; clicked => { root.rename(); } } }
+        if root.naming: Rectangle { width: 170px; height: 24px; border-radius: 7px; background: C.raised; border-width: 1px; border-color: C.accent;
+            n := TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 13px; color: white; text: root.old-name; single-line: true; property <bool> over; selection-background-color: C.picked;
+                init => { self.focus(); self.select-all(); } accepted => { self.over = true; root.named(self.text); } key-pressed(e) => { if (e.text == Key.Escape) { self.over = true; root.named(""); return accept; } reject }
+                changed has-focus => { if (!self.has-focus && !self.over) { self.over = true; root.named(self.text); } } } }
+        Text { text: r.time; color: C.muted; font-size: 12px; vertical-alignment: center; }
+    }
+    HorizontalLayout {
+        alignment: r.mine ? end : start; padding-left: r.mine ? 48px : 0px;
+        card := Rectangle {
+            property <length> most: root.room - (r.mine ? 48px : 0px);
+            background: r.mine ? #3A330A : C.card; border-radius: 16px; border-width: 1.5px; border-color: r.glow ? C.accent : transparent; animate border-color { duration: r.glow ? 0ms : 1400ms; }
+            width: min(self.most, max(max(said.preferred-width, r.show-src ? src.preferred-width : 0px), max(note.visible ? note.preferred-width : 0px, by.preferred-width)) + 30px); height: in.preferred-height;
+            ContextMenuArea { Menu { MenuItem { title: "Скопировать"; activated => { root.copy(); } } } }
+            in := VerticalLayout { width: parent.width; padding-left: 14.5px; padding-right: 14.5px; padding-top: 9.5px; padding-bottom: 9.5px; spacing: 2px;
+                said := StyledText { text: @markdown("\{r.said}<font color=\"#8E8E93\">\{r.next}</font>"); default-color: r.waiting ? #FFFFFF99 : white; default-font-size: root.size; accessible-role: text; accessible-label: r.said + r.next; }
+                note := Text { visible: r.note != ""; height: r.note != "" ? self.preferred-height : 0px; text: "(" + r.note + ")"; color: C.accent; font-size: max(11px, root.size - 4px); wrap: word-wrap; }
+                src := Text { visible: r.show-src; height: r.show-src ? self.preferred-height : 0px; text: r.src; color: r.mine ? #E5DCA8 : C.muted; font-size: r.mine ? root.size - 4px : max(11px, root.size - 4px); wrap: word-wrap; }
+                by := Text { visible: r.by != ""; height: r.by != "" ? self.preferred-height + 2px : 0px; text: r.by; color: r.strong ? C.accent : C.muted; font-weight: r.strong ? 600 : 400; font-size: 11.5px; vertical-alignment: bottom; }
+            }
+        }
+    }
+}
+
+export component App inherits Window {
+    title: "Lingo"; icon: @image-url("lingo.png"); no-frame: true; resize-border-width: 7px; background: transparent; min-width: 400px; min-height: 300px; preferred-width: 560px; preferred-height: 640px;
+    default-font-family: "Segoe UI"; default-font-size: 15px; always-on-top: pin;
+
+    in property <[Row]> rows; in property <[Item]> sources; in-out property <string> source-title; in-out property <bool> ready; in-out property <bool> running;
+    in-out property <string> status: "Загружаю модели…"; in-out property <bool> trouble; in-out property <string> empty; in-out property <bool> can-save;
+    in-out property <bool> settings; in-out property <bool> asking; in-out property <bool> need-key; in-out property <bool> list-open; in-out property <int> naming: -1; in-out property <string> old-name;
+    in-out property <bool> speak; in-out property <bool> fly; in-out property <bool> show-src; in-out property <bool> pin; in-out property <int> volume; in-out property <int> letters; in-out property <int> back; in-out property <int> filter; in-out property <string> topic;
+    in-out property <string> ai; in-out property <bool> ai-ready; in-out property <string> ai-line: "Перевожу сам, без интернета"; in-out property <int> ai-look; // 0 off, 1 connecting, 2 on, 3 trouble
+    in-out property <bool> talk; in-out property <bool> talk-ready; in-out property <string> talk-hint; in-out property <string> my-live;
+    in property <string> speak-hint: "Читать перевод голосом автора Lingo";
+    in property <float> glass: 1.0; in property <length> size: 18px;
+    callback run(); callback pick(int); callback open-list(); callback changed-setting(); callback choose-ai(string); callback forget-ai(string); callback key-page(); callback key-ok(string); callback toggle-talk(); callback save(); callback folder(); callback try-voice(); callback clear();
+    callback ask-save(); callback ask-drop(); callback minimize(); callback close(); callback rename(int); callback named(string); callback copy(int);
+    public function to-end() { flow.stick = true; flow.go(); }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(e) => { if (e.text == Key.Escape) { if (root.asking) { root.asking = false; return accept; } if (root.list-open) { root.list-open = false; return accept; } if (root.settings && root.naming < 0) { root.settings = false; return accept; } } reject }
+
+    shell := Rectangle {
+        border-radius: 18px; border-width: 1px; border-color: #2C2C2E; background: black.with-alpha(root.glass); clip: true;
+        VerticalLayout {
+            padding-left: 17px; padding-right: 17px; padding-top: 9px; padding-bottom: 13px;
+            // the title
+            Rectangle { height: 46px;
+                WindowMoveArea { y: 0; height: 40px; Text { text: root.settings ? "Настройки" : "Lingo"; font-weight: 600; font-size: 16px; color: white; horizontal-alignment: center; vertical-alignment: center; } }
+                Btn { x: -8px; y: 2px; height: 36px; width: root.settings ? 86px : self.min-width; fill: transparent; ink: C.accent; side: 8px; text: root.settings ? "" : "Настройки"; label: root.settings ? "Назад" : "Настройки"; clicked => { root.settings = !root.settings; root.list-open = false; if (!root.settings) { flow.go(); } }
+                    if root.settings: Icon { x: 8px; y: 11px; width: 7px; height: 14px; commands: "M 7 0 L 0 7 L 7 14"; stroke: C.accent; stroke-width: 2.2px; } if root.settings: Text { x: 22px; text: "Назад"; color: C.accent; vertical-alignment: center; height: 100%; } }
+                Btn { x: parent.width - 64px; y: 2px; width: 36px; height: 36px; fill: transparent; label: "Свернуть"; tip: "Свернуть"; clicked => { root.minimize(); } Icon { width: 11px; height: 1px; commands: "M 0 0 L 11 0"; } }
+                Btn { x: parent.width - 28px; y: 2px; width: 36px; height: 36px; fill: transparent; label: "Закрыть"; tip: "Закрыть"; clicked => { root.close(); } Icon { width: 10px; height: 10px; commands: "M 0 0 L 10 10 M 10 0 L 0 10"; } }
+            }
+
+            // the talk
+            if !root.settings: talkp := VerticalLayout { vertical-stretch: 0;
+                HorizontalLayout { spacing: 10px;
+                    Rectangle { height: 44px; border-radius: 12px; horizontal-stretch: 1; background: sa.has-hover ? C.raised : C.card; border-width: 1.5px; border-color: sf.has-focus ? white : transparent; accessible-role: combobox; accessible-label: "Откуда слушать"; accessible-value: root.source-title; accessible-action-default => { root.open-list(); }
+                        Text { x: 16px; width: parent.width - 48px; height: 100%; text: root.source-title; color: white; vertical-alignment: center; overflow: elide; }
+                        Icon { x: parent.width - 23px; width: 8px; height: 13px; commands: "M 0 4 L 4 0 L 8 4 M 0 9 L 4 13 L 8 9"; stroke-width: 1.6px; }
+                        sa := Touch { tip: "Откуда слушать"; clicked => { if (root.list-open) { root.list-open = false; } else { root.open-list(); } } }
+                        sf := FocusScope { focus-on-click: false; key-pressed(e) => { if (e.text == " " || e.text == Key.Return) { root.open-list(); return accept; } reject } } }
+                    Btn { width: 116px; text: root.running ? "Стоп" : "Начать"; enabled: root.ready; fill: root.running ? C.card : C.accent; ink: root.running ? C.danger : black; weight: 600; clicked => { root.run(); } } }
+                Rectangle { height: 10px; }
+                Card { Tick { text: "Говорить по-английски"; hint: root.talk-hint; on: root.talk; enabled: root.talk-ready; tip: "Твой микрофон проходит через Lingo: ты говоришь по-русски, а в разговоре слышно английский"; toggled => { root.toggle-talk(); } } }
+                Rectangle { height: 10px; }
+                HorizontalLayout { spacing: 12px; padding-left: 4px;
+                    Text { text: "Нейросеть"; font-size: 13.5px; color: C.muted; vertical-alignment: center; Touch { mouse-cursor: default; tip: "Уточняет перевод по смыслу всего разговора и исправляет то, что плохо расслышалось. Текст разговора уходит в интернет, звук нет."; } }
+                    Rectangle { background: C.card; border-radius: 10px; height: 34px; horizontal-stretch: 1; HorizontalLayout { padding: 2px;
+                        One { text: "Выкл"; on: root.ai == ""; enabled: root.ai-ready; tip: "Всё только на этом компьютере"; clicked => { root.choose-ai(""); } }
+                        One { text: "Gemini"; on: root.ai == "gemini"; enabled: root.ai-ready; tip: "По бесплатному ключу Google"; menu: "Забыть вход"; clicked => { root.choose-ai("gemini"); } forget => { root.forget-ai("gemini"); } } } } }
+                // is the AI really there, and how much it has done
+                HorizontalLayout { padding-left: 4px; padding-top: 8px; spacing: 8px;
+                    VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.ai-look == 3 ? C.danger : root.ai-look == 2 ? C.green : root.ai-look == 1 ? C.accent : C.picked; opacity: root.ai-look == 1 ? 0.6 + 0.4 * sin(360deg * (animation-tick() / 1.2s)) : 1; } }
+                    Text { text: root.ai-line; font-size: 13px; color: root.ai-look == 3 ? C.danger : C.muted; wrap: word-wrap; horizontal-stretch: 1; } }
+                if root.need-key: VerticalLayout { padding-top: 10px; Card { VerticalLayout { padding: 14px; spacing: 10px;
+                    Text { text: "Подписку Gemini Google другим программам не даёт, но даёт бесплатный ключ. Открой страницу, нажми «Create API key», скопируй ключ и вставь сюда. На бесплатном ключе Google может использовать текст разговора для улучшения своих продуктов."; font-size: 13px; color: C.muted; wrap: word-wrap; }
+                    Rectangle { height: 40px; border-radius: 10px; background: C.raised; kb := TextInput { x: 12px; width: parent.width - 24px; height: 100%; vertical-alignment: center; color: white; single-line: true; input-type: password; accessible-label: "Ключ Gemini"; init => { self.focus(); } accepted => { root.key-ok(self.text); self.text = ""; } } }
+                    HorizontalLayout { spacing: 10px; Btn { height: 40px; horizontal-stretch: 1; preferred-width: 10px; text: "Открыть страницу"; fill: C.raised; clicked => { root.key-page(); } } Btn { height: 40px; horizontal-stretch: 1; preferred-width: 10px; text: "Подключить"; fill: C.accent; ink: black; weight: 600; clicked => { root.key-ok(kb.text); kb.text = ""; } } } } } }
+                Rectangle { height: 14px; }
+            }
+            flow := Rectangle { vertical-stretch: 1; visible: !root.settings; preferred-height: root.settings ? 0px : 100px; min-height: root.settings ? 0px : 60px; max-height: root.settings ? 0px : 100000px; clip: true;
+                property <bool> stick: true; function go() { if (stick) { f.viewport-y = min(0px, f.height - f.viewport-height); } }
+                if root.rows.length == 0 && root.my-live == "": Text { width: min(320px, parent.width - 20px); text: root.empty; color: C.muted; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; }
+                f := Flickable { width: parent.width; viewport-width: self.width; viewport-height: max(self.height, lines.preferred-height); interactive: false; changed viewport-height => { flow.go(); } changed height => { flow.go(); }
+                    flicked => { flow.stick = self.viewport-y <= self.height - self.viewport-height + 60px; }
+                    lines := VerticalLayout { width: f.width; alignment: start;
+                        for r[i] in root.rows: Bubble { r: r; size: root.size; room: f.width - 10px; naming: root.naming == i; old-name: root.old-name; rename => { root.rename(i); } named(t) => { root.named(t); } copy => { root.copy(i); } }
+                        if root.my-live != "": HorizontalLayout { alignment: end; padding-left: 48px; padding-top: 8px; padding-right: 10px; Rectangle { width: min(f.width - 58px, ml.preferred-width + 30px); height: mv.preferred-height; border-radius: 16px; border-width: 1px; border-color: C.accent; opacity: 0.75; mv := VerticalLayout { width: parent.width; padding: 10px; padding-left: 15px; padding-right: 15px; ml := Text { text: root.my-live; color: #D1D1D6; font-size: root.size; wrap: word-wrap; } } } } } }
+                Bar { x: parent.width - 6px; height: parent.height; at <=> f.viewport-y; all: f.viewport-height; seen: f.height; moved => { flow.stick = f.viewport-y <= f.height - f.viewport-height + 60px; } }
+            }
+
+            // settings
+            if root.settings: Rectangle { vertical-stretch: 1; clip: true;
+                sfl := Flickable { width: parent.width; viewport-height: max(self.height, set.preferred-height); interactive: false;
+                    set := VerticalLayout { width: sfl.width; alignment: start; padding-right: 2px;
+                        Head { text: "   Перевод"; height: 26px; } Rectangle { height: 6px; }
+                        Card { Tick { text: "Озвучивать"; hint: root.speak-hint; on: root.speak; toggled => { root.speak = !root.speak; root.changed-setting(); } } Rule { }
+                            Tick { text: "Переводить на ходу"; hint: "Сразу, по паре слов, пока человек ещё говорит"; on: root.fly; toggled => { root.fly = !root.fly; root.changed-setting(); } } Rule { }
+                            Tick { text: "Показывать оригинал"; hint: "Исходная фраза под переводом"; on: root.show-src; toggled => { root.show-src = !root.show-src; root.changed-setting(); } } Rule { }
+                            Tick { text: "Поверх всех окон"; hint: "Видно поверх Discord и других программ"; on: root.pin; toggled => { root.pin = !root.pin; root.changed-setting(); } } }
+                        Head { text: "   Вид и звук"; height: 38px; } Rectangle { height: 6px; }
+                        Card { Choice { name: "Громкость"; items: ["Тихо", "Средне", "Громко"]; at: root.volume; chosen(i) => { root.volume = i; root.changed-setting(); } } Rule { }
+                            Choice { name: "Текст"; items: ["Мелкий", "Средний", "Крупный"]; at: root.letters; chosen(i) => { root.letters = i; root.changed-setting(); } } Rule { }
+                            Choice { name: "Фон"; items: ["Плотный", "Лёгкий", "Стекло"]; at: root.back; chosen(i) => { root.back = i; root.changed-setting(); } } }
+                        Head { text: "   Мой микрофон"; height: 38px; } Rectangle { height: 6px; }
+                        Card { Choice { name: "Фильтр"; items: ["Выкл", "Обычный", "Строгий"]; at: root.filter; chosen(i) => { root.filter = i; root.changed-setting(); } } }
+                        Small { text: "Пропускает только твой голос, а перевод, видео и собеседников из наушников нет. Если всё ещё ловит лишнее, поставь «Строгий». Если съедает твои слова, верни «Обычный»."; }
+                        Head { text: "   Имена и термины"; height: 38px; } Rectangle { height: 6px; }
+                        Rectangle { background: C.card; border-radius: 12px; height: max(64px, min(130px, tp.preferred-height + 22px)); clip: true;
+                            tf := Flickable { x: 14px; y: 10px; width: parent.width - 28px; height: parent.height - 20px; viewport-height: max(self.height, tp.preferred-height); interactive: false;
+                                tp := TextInput { width: tf.width; height: tf.viewport-height; text <=> root.topic; color: white; single-line: false; wrap: word-wrap; accessible-label: "Имена и термины"; selection-background-color: C.picked; edited => { root.changed-setting(); }
+                                    cursor-position-changed(p) => { if (p.y + 20px > tf.height - tf.viewport-y) { tf.viewport-y = tf.height - p.y - 20px; } if (p.y < -tf.viewport-y) { tf.viewport-y = -p.y; } } } } }
+                        Small { text: "Имена друзей, названия игр, особые слова. Можно не заполнять."; }
+                        Rectangle { height: 20px; }
+                        Card { Btn { fill: transparent; ink: C.accent; left: true; side: 15px; text: "Открыть сохранённые разговоры"; clicked => { root.folder(); } } Rule { }
+                            Btn { fill: transparent; ink: C.accent; left: true; side: 15px; text: "Прослушать голос"; clicked => { root.try-voice(); } } Rule { }
+                            Btn { fill: transparent; ink: C.danger; left: true; side: 15px; text: "Очистить окно и забыть голоса"; clicked => { root.clear(); } } }
+                        Rectangle { height: 6px; } } }
+                Bar { x: parent.width - 6px; height: parent.height; at <=> sfl.viewport-y; all: sfl.viewport-height; seen: sfl.height; }
+            }
+
+            // the last line: what is going on
+            HorizontalLayout { padding-left: 4px; padding-right: 4px; padding-top: 10px; spacing: 8px;
+                VerticalLayout { padding-top: 5px; alignment: start; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: root.running ? C.green : C.ring; } }
+                Text { text: root.status; font-size: 13px; color: root.trouble ? C.danger : C.muted; wrap: word-wrap; horizontal-stretch: 1; }
+                if root.can-save: VerticalLayout { alignment: center; Rectangle { height: 18px; width: sv.min-width; sv := Btn { y: -5px; height: 28px; side: 8px; fill: transparent; ink: C.accent; size: 14px; text: "Сохранить"; tip: "Записать весь разговор в текстовый файл"; clicked => { root.save(); } } } } }
+        }
+
+        // the list of programs
+        if root.list-open: TouchArea { clicked => { root.list-open = false; } }
+        if root.list-open: Rectangle { x: 17px; y: 105px; width: shell.width - 160px; height: min(360px, lp.preferred-height); border-radius: 14px; background: C.raised; clip: true; drop-shadow-blur: 24px; drop-shadow-color: #000000A0;
+            Flickable { viewport-height: lp.preferred-height; lp := VerticalLayout { padding: 5px; for it[i] in root.sources: Rectangle { height: 38px; border-radius: 9px; background: ia.has-hover ? C.picked : transparent; accessible-role: list-item; accessible-label: it.title;
+                Text { x: 12px; width: parent.width - 44px; height: 100%; text: it.title; color: white; vertical-alignment: center; overflow: elide; } if it.picked: Icon { x: parent.width - 25px; width: 11px; height: 8px; commands: "M 0 4 L 3.8 7.8 L 11 0"; stroke: C.accent; stroke-width: 2.2px; }
+                ia := TouchArea { mouse-cursor: pointer; clicked => { root.list-open = false; root.pick(i); } } } } } }
+
+        if Tip.text != "" && !root.asking: Rectangle { x: max(8px, min(Tip.x, shell.width - self.width - 8px)); y: Tip.y + self.height > shell.height - 8px ? Tip.y - self.height - 50px : Tip.y; width: min(300px, tt.preferred-width + 22px); height: tv.preferred-height; border-radius: 9px; background: C.raised; drop-shadow-blur: 14px; drop-shadow-color: #00000090;
+            tv := VerticalLayout { width: parent.width; padding: 8px; padding-left: 11px; padding-right: 11px; tt := Text { text: Tip.text; color: white; font-size: 13px; wrap: word-wrap; } } }
+
+        // the question before the talk is lost
+        if root.asking: Rectangle { background: #000000B0; border-radius: 18px; TouchArea { }
+            Rectangle { width: 290px; height: ap.preferred-height; border-radius: 16px; background: C.raised;
+                ap := VerticalLayout { width: parent.width; padding: 18px; padding-top: 20px;
+                    Text { text: "Сохранить разговор?"; font-size: 17px; font-weight: 600; color: white; horizontal-alignment: center; } Rectangle { height: 6px; }
+                    Text { text: "Весь перевод запишется в текстовый файл, его можно прочитать потом."; font-size: 13.5px; color: C.muted; wrap: word-wrap; horizontal-alignment: center; } Rectangle { height: 16px; }
+                    Btn { text: "Сохранить"; fill: C.accent; ink: black; weight: 600; clicked => { root.ask-save(); } } Rectangle { height: 8px; }
+                    Btn { text: "Не сохранять"; fill: C.picked; ink: C.danger; clicked => { root.ask-drop(); } } Rectangle { height: 4px; }
+                    Btn { text: "Отмена"; fill: transparent; height: 36px; clicked => { root.asking = false; } } } } }
+    }
+    }
+}

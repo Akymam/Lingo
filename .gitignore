@@ -1,0 +1,10 @@
+target/
+models/
+llama/
+app/
+ai/
+Разговоры/
+settings.json
+log.txt
+mic.txt
+*.bin
