@@ -114,7 +114,7 @@ pub struct Mouth { p: *const Tts, one: Mutex<()>, pub rate: usize }
 unsafe impl Send for Mouth {} unsafe impl Sync for Mouth {}
 impl Mouth {
     fn make(k: Keep, mut c: OfflineTtsConfig, provider: Str) -> Res<Mouth> {
-        c.model.num_threads = 4; c.model.provider = provider; c.max_num_sentences = 1; if c.silence_scale == 0.0 { c.silence_scale = 0.2 }
+        c.model.num_threads = var("LT_THREADS").and_then(|v| v.parse().ok()).unwrap_or(4); c.model.provider = provider; c.max_num_sentences = 1; if c.silence_scale == 0.0 { c.silence_scale = 0.2 }
         unsafe { let p = SherpaOnnxCreateOfflineTts(&c); drop(k); if p.is_null() { return Err("Голос не запустился".into()); } Ok(Mouth { p, one: Mutex::new(()), rate: SherpaOnnxOfflineTtsSampleRate(p) as usize }) }
     }
     pub fn english() -> Res<Mouth> {

@@ -25,6 +25,7 @@ pub fn run(a: &[String]) -> Res<()> {
         "script" => script(arg(2), arg(3).parse().unwrap_or(0.0))?,
         "holes" => holes(arg(2))?,
         "devices" => devices(),
+        "follow" => follow(a[2].parse()?)?, "route" => println!("routed: {}", audio::route_mic(&a[2], &audio::cable().ok_or("no cable")?.mic, &|| true)),
         "fast" => crate::quiet::prepare()?,
         "all" => all(arg(2), arg(3), arg(4).parse().unwrap_or(30.0))?,
         "ears" => ears(arg(2), arg(3), arg(4))?,
@@ -115,6 +116,11 @@ fn flow(at: &str, file: &str, mine: bool, out: &str, most: f64) -> Res<()> {
     voice.stop(); Ok(())
 }
 
+/// Like a program with voice chat: takes the microphone that Windows gives to it, again and again; says which one it is: --lab follow seconds
+fn follow(sec: f64) -> Res<()> {
+    let t = Instant::now(); let mut was = String::new(); let c = audio::cable().ok_or("no cable")?.mic;
+    while t.elapsed().as_secs_f64() < sec { let m = audio::given_mic().unwrap_or("none".into()); let n = if m == c { "virtual".to_string() } else if audio::real_mic().as_ref() == Some(&m) { "real".into() } else { m }; if n != was { println!("{:6.2} {n}", t.elapsed().as_secs_f64()); was = n } std::thread::sleep(std::time::Duration::from_millis(50)) } Ok(())
+}
 fn devices() {
     let t = Instant::now(); for s in audio::sources("Discord") { println!("{s:?} {:?}", audio::find_root(&s.key)); } println!("{:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
     println!("out {:?}\nmic {:?}", audio::main_out(), audio::real_mic()); let c = audio::cable(); println!("cable {}", c.is_some()); if let Some(c) = c { println!("listeners {:?}", audio::listeners(&c.mic)); if let Some(m) = audio::real_mic() { println!("real microphone is used by {:?}; it is the default: {}", audio::listeners(&m), audio::default_is(&m)) } println!("the virtual one is the default: {}", audio::default_is(&c.mic)); }

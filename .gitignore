@@ -7,4 +7,6 @@ ai/
 settings.json
 log.txt
 mic.txt
+mic-apps.txt
+mic.lock
 *.bin

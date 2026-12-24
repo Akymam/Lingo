@@ -18,8 +18,9 @@ fn volume(d: &IMMDevice) -> Res<IAudioEndpointVolume> { Ok(unsafe { d.Activate(C
 
 // ---- programs ----
 
-const NICE: [(&str, &str); 15] = [("Discord", "Discord"), ("DiscordPTB", "Discord PTB"), ("DiscordCanary", "Discord Canary"), ("chrome", "Google Chrome"), ("msedge", "Microsoft Edge"), ("firefox", "Firefox"), ("browser", "Яндекс Браузер"),
-    ("opera", "Opera"), ("Telegram", "Telegram"), ("Zoom", "Zoom"), ("ms-teams", "Microsoft Teams"), ("vlc", "VLC"), ("Spotify", "Spotify"), ("steam", "Steam"), ("slack", "Slack")];
+const NICE: [(&str, &str); 16] = [("Discord", "Discord"), ("DiscordPTB", "Discord PTB"), ("DiscordCanary", "Discord Canary"), ("chrome", "Google Chrome"), ("msedge", "Microsoft Edge"), ("firefox", "Firefox"), ("browser", "Яндекс Браузер"),
+    ("opera", "Opera"), ("Telegram", "Telegram"), ("Zoom", "Zoom"), ("ms-teams", "Microsoft Teams"), ("vlc", "VLC"), ("Spotify", "Spotify"), ("steam", "Steam"), ("slack", "Slack"), ("deadlock", "Deadlock")];
+pub fn title(k: &str) -> String { nice(k).unwrap_or(k).into() }
 fn nice(k: &str) -> Option<&'static str> { NICE.iter().find(|n| n.0.eq_ignore_ascii_case(k)).map(|n| n.1) }
 fn same(a: &str, b: &str) -> bool { a.to_lowercase() == b.to_lowercase() }
 
@@ -181,6 +182,7 @@ const ROLES: [ERole; 3] = [eConsole, eMultimedia, eCommunications];
 fn kept() -> std::path::PathBuf { ROOT.join("mic.txt") } // the real microphones: is there only while they are replaced
 fn mic_now(r: ERole) -> Option<IMMDevice> { unsafe { devices().ok()?.GetDefaultAudioEndpoint(eCapture, r).ok() } }
 
+pub fn given_mic() -> Option<String> { mic_now(eCommunications).and_then(|d| id(&d).ok()) }
 /// The microphone the person really speaks into.
 pub fn default_is(mic: &str) -> bool { ROLES.iter().all(|r| mic_now(*r).and_then(|d| id(&d).ok()).is_some_and(|i| i == mic)) }
 pub fn real_mic() -> Option<String> {
@@ -193,10 +195,82 @@ pub fn replace_mic(with: &str) -> Res<()> {
     set_mic_all(with)
 }
 /// Also called at the start: after a crash the real microphone must not stay replaced.
-pub fn restore_mic() {
+pub fn restore_mic() { restore_default(); route_mic(ALL, "", &|| true); }
+pub fn restore_default() {
     let Ok(t) = std::fs::read_to_string(kept()) else { return };
     for (r, old) in ROLES.into_iter().zip(t.lines()) { if !old.is_empty() && mic_now(r).is_some_and(|d| is_cable(&d)) && let Err(e) = set_mic(old, r) { return log(format!("microphone: {e}")); } } // if the person chose something else meanwhile, it stays
     let _ = std::fs::remove_file(kept());
+}
+
+// ---- the same for one program: Windows keeps a microphone for every program apart ("App volume and device preferences") ----
+
+#[interface("ab3d4648-e242-459f-b02f-541c70306324")] // Windows 11
+unsafe trait IAppDevices: IUnknown {
+    fn a(&self); fn b(&self); fn c(&self); fn d(&self); fn e(&self); fn f(&self); fn g(&self); fn h(&self); fn i(&self); fn j(&self); fn k(&self); fn l(&self); fn m(&self); fn n(&self); fn o(&self); fn p(&self); fn q(&self); fn r(&self); fn s(&self); fn t(&self); fn u(&self); fn v(&self);
+    fn set(&self, pid: u32, flow: EDataFlow, role: ERole, dev: *mut std::ffi::c_void) -> HRESULT; fn get(&self, pid: u32, flow: EDataFlow, role: ERole, dev: *mut *mut std::ffi::c_void) -> HRESULT;
+}
+fn app_devices() -> Res<IAppDevices> {
+    com(); let n = HSTRING::from("Windows.Media.Internal.AudioPolicyConfig");
+    unsafe { let mut p: *mut std::ffi::c_void = std::ptr::null_mut(); let f: IUnknown = windows::Win32::System::WinRT::RoGetActivationFactory(&n)?;
+        for i in [IAppDevices::IID, GUID::from_u128(0x2a59116d_6c4f_45e0_a74f_707e3fef9258)] { if f.query(&i, &mut p).is_ok() && !p.is_null() { return Ok(IAppDevices::from_raw(p)) } } } // the second one is Windows 10
+    Err("эта Windows не умеет выбирать микрофон для одной программы".into())
+}
+fn app_mic(a: &IAppDevices, pid: u32, r: ERole) -> Res<String> { unsafe { let mut p = std::ptr::null_mut(); a.get(pid, eCapture, r, &mut p).ok()?; Ok(std::mem::transmute::<*mut std::ffi::c_void, HSTRING>(p).to_string()) } }
+fn set_app_mic(a: &IAppDevices, pid: u32, r: ERole, dev: &str) -> Res<()> { let h = HSTRING::from(dev); unsafe { a.set(pid, eCapture, r, std::mem::transmute_copy(&h)).ok()? } Ok(()) }
+fn long_name(mic: &str) -> String { format!(r"\\?\SWD#MMDEVAPI#{mic}#{{2eef81be-33fa-4800-9670-1cd474972c3f}}") }
+
+fn path(pid: u32) -> Option<String> { unsafe { let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let (mut b, mut n) = ([0u16; 1024], 1024); let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(h); r.ok()?; Some(String::from_utf16_lossy(&b[..n as usize])) } }
+
+/// The processes that may take the microphone for this program. A game from Steam often leaves its voice chat to Steam.
+fn takers(key: &str) -> Vec<(u32, String)> {
+    let p = programs(); let mut names = vec![key.to_lowercase()];
+    if p.values().any(|x| same(&x.name, key) && p.get(&x.parent).is_some_and(|q| same(&q.name, "steam"))) { names.push("steam".into()) }
+    if names.iter().any(|n| n == "steam") { names.push("steamwebhelper".into()) } if same(key, "ms-teams") { names.push("msedgewebview2".into()) }
+    let mut r: Vec<(u32, String)> = vec![]; for (i, x) in &p { if names.contains(&x.name.to_lowercase()) && let Some(f) = path(*i) && !r.iter().any(|y| same(&y.1, &f)) { r.push((*i, f)) } } r
+}
+/// Is `name` heard as the program `key`?
+pub fn speaks_for(name: &str, key: &str) -> bool { same(name, key) || takers(key).iter().any(|t| t.1.to_lowercase().ends_with(&format!("\\{}.exe", name.to_lowercase()))) }
+
+/// Some program that is closed now has not got its microphone back yet.
+pub fn mic_left() -> bool { kept_apps().exists() }
+/// Only one Lingo at a time gives microphones back: the running one, otherwise its guard. None: somebody else holds it.
+pub fn mic_keeper() -> Option<std::fs::File> { use std::os::windows::fs::OpenOptionsExt; std::fs::OpenOptions::new().create(true).write(true).truncate(false).share_mode(0).open(ROOT.join("mic.lock")).ok() }
+fn kept_apps() -> std::path::PathBuf { ROOT.join("mic-apps.txt") } // program, what it had for the three roles: is there only while it is replaced
+/// Only the program `key` gets the microphone `mic`, the others get back what they had. ALL: everybody gets back.
+pub fn route_mic(key: &str, mic: &str, go: &dyn Fn() -> bool) -> bool {
+    static ONE: Mutex<()> = Mutex::new(()); let _one = lock(&ONE); if !go() { return false }
+    let was: Vec<Vec<String>> = std::fs::read_to_string(kept_apps()).unwrap_or_default().lines().map(|l| l.split('\t').map(String::from).collect()).filter(|l: &Vec<String>| l.len() == 4).collect();
+    if key == ALL && was.is_empty() { return true } let a = match app_devices() { Ok(a) => a, Err(e) => { log(format!("microphone of a program: {e}")); return false } };
+    let write = |v: &[Vec<String>]| if v.is_empty() { let _ = std::fs::remove_file(kept_apps()); Ok(()) } else { std::fs::write(kept_apps(), v.iter().map(|l| l.join("\t")).collect::<Vec<_>>().join("\n")) };
+    let want = if key == ALL { vec![] } else { takers(key) }; let mut left = vec![];
+    for l in &was { if want.iter().any(|w| same(&w.1, &l[0])) { left.push(l.clone()); continue }
+        let alive = programs().into_iter().find(|(i, x)| l[0].to_lowercase().ends_with(&format!("\\{}.exe", x.name.to_lowercase())) && path(*i).is_some_and(|f| same(&f, &l[0]))).map(|x| x.0);
+        for (r, old) in ROLES.into_iter().zip(&l[1..]) { if let Err(e) = match alive { Some(i) => set_app_mic(&a, i, r, old), None => forget_app_mic(&l[0], r, old) } { log(format!("microphone of {}: {e}", l[0])); if alive.is_some() && !left.contains(l) { left.push(l.clone()) } } }
+        if alive.is_none() && !left.contains(l) && std::path::Path::new(&l[0]).exists() { left.push(l.clone()) } // closed: Windows may still remember it, so once more when the program is opened
+    }
+    let dev = long_name(mic); let mut ok = true;
+    for (i, f) in &want {
+        if !left.iter().any(|l| same(&l[0], f)) { let mut l = vec![f.clone()]; for r in ROLES { l.push(app_mic(&a, *i, r).ok().filter(|d| !same(d, &dev)).unwrap_or_default()) } left.push(l); if let Err(e) = write(&left) { log(format!("mic-apps.txt: {e}")); return false } }
+        for r in ROLES { if app_mic(&a, *i, r).is_ok_and(|d| same(&d, &dev)) { continue } if let Err(e) = set_app_mic(&a, *i, r, &dev) { log(format!("microphone of {f}: {e}")); ok = false } }
+    }
+    let _ = write(&left); ok
+}
+/// The program is closed, so Windows cannot be asked through it: its own note about the program is changed.
+fn forget_app_mic(exe: &str, r: ERole, old: &str) -> Res<()> {
+    use windows::Win32::System::Registry::*; let tail = exe.split_once(':').map_or(exe, |x| x.1).to_lowercase();
+    unsafe {
+        let mut root = HKEY::default(); RegOpenKeyExW(HKEY_CURRENT_USER, w!(r"Software\Microsoft\Multimedia\Audio\DefaultEndpoint"), None, KEY_READ, &mut root).ok()?;
+        for i in 0.. {
+            let mut n = [0u16; 256]; let mut k = 256; if RegEnumKeyExW(root, i, Some(PWSTR(n.as_mut_ptr())), &mut k, None, None, None, None).is_err() { break }
+            let (mut b, mut size) = ([0u16; 1024], 2048u32); if RegGetValueW(root, PCWSTR(n.as_ptr()), None, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut size)).is_err() { continue }
+            let f = String::from_utf16_lossy(&b[..(size as usize / 2).saturating_sub(1)]).to_lowercase(); if !f.ends_with(&tail) { continue }
+            let mut h = HKEY::default(); RegOpenKeyExW(root, PCWSTR(n.as_ptr()), None, KEY_SET_VALUE, &mut h).ok()?; let v = HSTRING::from(format!("{:03}_{:03}", r.0, eCapture.0));
+            if old.is_empty() { let _ = RegDeleteValueW(h, &v); let _ = RegDeleteValueW(h, &HSTRING::from(format!("{v}_p"))); } else { let o: Vec<u16> = old.encode_utf16().chain([0]).collect(); let _ = RegSetValueExW(h, &v, None, REG_SZ, Some(std::slice::from_raw_parts(o.as_ptr() as *const u8, o.len() * 2))); }
+            let _ = RegCloseKey(h);
+        }
+        let _ = RegCloseKey(root);
+    }
+    Ok(())
 }
 
 /// The same from the window's thread, which has its own way with Windows.
@@ -214,4 +288,6 @@ pub fn start_guard() {
     if g.as_mut().is_some_and(|p| matches!(p.try_wait(), Ok(None))) { return }
     if let Ok(exe) = std::env::current_exe() { match std::process::Command::new(exe).args(["--mic-guard", &std::process::id().to_string()]).creation_flags(0x0800_0000).spawn() { Ok(p) => *g = Some(p), Err(e) => log(format!("guard: {e}")) } }
 }
-pub fn run_guard(pid: u32) { crate::child::trim_self(); unsafe { if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(h, INFINITE); let _ = CloseHandle(h); } } restore_mic(); }
+pub fn run_guard(pid: u32) { crate::child::trim_self(); unsafe { if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(h, INFINITE); let _ = CloseHandle(h); } }
+    restore_mic(); while mic_left() { std::thread::sleep(std::time::Duration::from_secs(1)); let Some(_one) = mic_keeper() else { return }; route_mic(ALL, "", &|| true); }
+}

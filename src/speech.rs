@@ -26,7 +26,7 @@ pub struct Speech { tx: Sender<Vec<f32>>, pub s: Arc<Shared> }
 
 impl Speech {
     pub fn new(mine: bool, news: Sender<News>) -> Res<Speech> {
-        let ear = Ear::new(if mine { Kind::Mine } else { Kind::World })?; let vad = Pauses::new(if mine { 0.6 } else { 0.35 })?;
+        let ear = Ear::new(if mine { Kind::Mine } else { Kind::World })?; let vad = Pauses::new(if mine { 0.4 } else { 0.35 })?;
         let s = Arc::new(Shared { queued: AtomicI64::new(0), reset: AtomicBool::new(false), every: AtomicU32::new(300), speakers: if mine { None } else { Some(Speakers::new()?) }, ear: Arc::new(ear), short: AtomicBool::new(false), gone: AtomicBool::new(false) });
         let (tx, rx) = unbounded(); let me = s.clone();
         std::thread::Builder::new().name("speech".into()).spawn(move || Line::new(mine, me, vad, news).run(rx))?;
@@ -187,7 +187,7 @@ fn cut_at(s: &Sent, i: usize) -> (Sent, Sent) {
 
 #[derive(PartialEq)] enum St { Idle, Speaking, Holding }
 struct Line {
-    mine: bool, s: Arc<Shared>, vad: Pauses, news: Sender<News>, st: St, tail: Vec<f32>, pre: VecDeque<f32>, buf: Vec<f32>, peak: f32,
+    mine: bool, s: Arc<Shared>, vad: Pauses, news: Sender<News>, st: St, /** Samples since the voice stopped. */ quiet: usize, tail: Vec<f32>, pre: VecDeque<f32>, buf: Vec<f32>, peak: f32,
     looked: usize, held: usize, next: i64, seen: Vec<Word>, fade: Option<Vec<Word>>, done_before: String, cut_word: String, left_before: String,
     /// Words that are certain for long: the sound before `from` is not listened to again.
     solid: Vec<Word>, from: f64, cost: f64, /** Looks in a row that heard nothing. */ deaf: u32, /** The last two seconds before the buffer, when the talk went on without a pause. */ past: Vec<f32>, fronts: u32, /** The latest phrases: when, in Russian? */ latest: VecDeque<(f64, bool)>,
@@ -197,7 +197,7 @@ struct Line {
 
 impl Line {
     fn new(mine: bool, s: Arc<Shared>, vad: Pauses, news: Sender<News>) -> Self {
-        Line { mine, s, vad, news, st: St::Idle, tail: vec![], pre: VecDeque::new(), buf: vec![], peak: 0.05, looked: 0, held: 0, next: 1, seen: vec![], fade: None, done_before: String::new(), cut_word: String::new(), left_before: String::new(), solid: vec![], from: 0.0, cost: 0.1, deaf: 0, past: vec![], fronts: 0, latest: VecDeque::new(), id: 0, given: 0, handed: vec![], who: 0, who_at: 0.0, live: String::new() }
+        Line { mine, s, vad, news, st: St::Idle, quiet: 0, tail: vec![], pre: VecDeque::new(), buf: vec![], peak: 0.05, looked: 0, held: 0, next: 1, seen: vec![], fade: None, done_before: String::new(), cut_word: String::new(), left_before: String::new(), solid: vec![], from: 0.0, cost: 0.1, deaf: 0, past: vec![], fronts: 0, latest: VecDeque::new(), id: 0, given: 0, handed: vec![], who: 0, who_at: 0.0, live: String::new() }
     }
     fn run(mut self, rx: Receiver<Vec<f32>>) {
         for a in rx {
@@ -208,6 +208,8 @@ impl Line {
             for w in all.chunks_exact(WIN) { self.step(w) }
         }
     }
+    /// My own phrases go on being numbered when my English is turned off and on again: the window finds the lines by these numbers.
+    fn number(&mut self) -> i64 { static MINE: AtomicI64 = AtomicI64::new(1); if self.mine { MINE.fetch_add(1, SeqCst) } else { self.next += 1; self.next - 1 } }
     fn say(&self, n: News) { let _ = self.news.send(n); }
     fn live(&mut self, t: String) { if t != self.live { self.live = t.clone(); self.say(News::Live(t)) } }
     fn quick(&self) -> bool { self.s.queued.load(SeqCst) < RATE as i64 / 2 }
@@ -225,7 +227,9 @@ impl Line {
     }
 
     fn step(&mut self, w: &[f32]) {
-        let v = self.level(w); let speech = self.vad.talking(&v);
+        let v = self.level(w); let mut speech = self.vad.talking(&v);
+        // One's own pauses are longer: 0.6 s, except when the translation cannot begin before the end of the phrase.
+        if speech { self.quiet = 0 } else { self.quiet += WIN; if self.mine && self.st == St::Speaking && !self.s.short.load(Relaxed) && self.quiet < RATE / 5 { speech = true } }
         if self.st == St::Idle {
             self.pre.extend(w); while self.pre.len() > RATE * 55 / 100 { self.pre.pop_front(); }
             if speech { self.buf.clear(); self.past.clear(); self.fronts = 0; self.buf.extend(self.pre.drain(..)); self.looked = 0; self.st = St::Speaking; }
@@ -294,7 +298,7 @@ impl Line {
 
     fn partial(&mut self) {
         let w = self.look(0.0); let mut s = self.sents(w); let len = sec(self.buf.len());
-        if s.is_empty() { if len > 6.0 { self.cut(len - 3.0) } return; } // only noise so far
+        if s.is_empty() { if len > 6.0 { self.cut(len - 3.0) } self.live(String::new()); return; } // only noise so far; what was on the screen has been handed on
         if !self.mine { // a Russian has finished and somebody else is already talking: straight to the words that matter
             let k = s.iter().take_while(|x| x.russian()).count(); if k > 0 && k < s.len() && s[k].w.len() >= 2 { for x in s.drain(..k) { self.emit(&x) } let c = s[0].cut; self.cut(c); for x in &mut s { x.cut -= c; for w in &mut x.w { w.t -= c; w.end -= c } } }
         }
@@ -316,7 +320,7 @@ impl Line {
         }
         let len = sec(self.buf.len()); let live = s.iter().map(Sent::text).collect::<Vec<_>>().join(" ");
         if s.len() == 1 {
-            let long = len - s[0].start(); let short = self.s.short.load(Relaxed); let at = if long > if short { 2.0 } else { 3.5 } { turn(&s[0], if short { 5 } else { 9 }) } else { 0 }; let at = if at == 0 && short && long > 3.0 { seam(&s[0]) } else { at };
+            let long = len - s[0].start(); let short = self.s.short.load(Relaxed); let at = if long > if short { 2.0 } else { 3.5 } { turn(&s[0], if short { 5 } else { 9 }) } else { 0 }; let at = if at == 0 && short && !self.mine && long > 3.0 { seam(&s[0]) } else { at };
             let at = if at > 0 { at } else if long > MOST && s[0].w.len() > 8 { self.given.clamp(s[0].w.len() / 2, s[0].w.len() - 1) } else { 0 };
             if at > 0 {
                 let (a, b) = cut_at(&s[0], at);
@@ -388,7 +392,7 @@ impl Line {
         if !self.mine { if s.russian() { self.retract(); return } if self.id == 0 { let p = Sent { w: w.to_vec(), cut: 0.0 }; if self.native(&p) { return }
             // a Russian's voice: foreign words from it must be more than a slip of the recogniser
             if (n < 6 || p.end() - p.start() < 1.6) && let Some(sp) = &self.s.speakers && sp.sounds_russian(self.piece(&p.w)) { return } } }
-        if self.id == 0 { self.id = self.next; self.next += 1; self.who_at = 0.0; }
+        if self.id == 0 { self.id = self.number(); self.who_at = 0.0; }
         self.given = n; self.handed = same; let long = w[n - 1].end - w[0].t;
         if let Some(sp) = &self.s.speakers && (self.who_at == 0.0 || long > self.who_at + 1.5 && self.who_at < 2.5) { self.who = sp.guess(self.piece(w)); self.who_at = long.max(0.1); }
         let whole = quiet && n == s.w.len(); let text = if whole { t } else { t.trim_end_matches(['.', '!', '?']).to_string() };
@@ -401,7 +405,7 @@ impl Line {
         if !self.mine && !s.vague() { self.note(false) }
         let a = self.piece(&s.w).to_vec(); let heard = self.when(s.end());
         let speaker = match &self.s.speakers { None => 0, Some(sp) => { let (id, same) = sp.identify(&a); if let Some((from, into)) = same { self.say(News::Same { from, into }) } id } };
-        if self.id == 0 { self.id = self.next; self.next += 1; }
+        if self.id == 0 { self.id = self.number(); }
         self.say(News::Done { id: self.id, speaker, text: t, heard, audio: Arc::new(a) }); self.id = 0; self.given = 0; self.who = speaker;
     }
     /// Nothing more will come of the phrase that has been begun.

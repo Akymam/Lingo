@@ -38,7 +38,7 @@ fn remove(dir: &Path, tell: &dyn Fn(f32, String)) -> Res<()> {
     let list = fs::read_to_string(dir.join(LISTED)).map_err(|_| "Не нашёл список файлов программы".to_string())?; if dir.join("app/Lingo.exe").exists() { fs::OpenOptions::new().write(true).open(dir.join("app/Lingo.exe")).map_err(|_| "Lingo открыт. Закрой его и нажми «Повторить»".to_string())?; }
     let files: Vec<PathBuf> = list.lines().map(PathBuf::from).filter(|p| safe(p)).collect(); let mut dirs: Vec<PathBuf> = vec![];
     for (i, p) in files.iter().enumerate() { tell(i as f32 / files.len() as f32, "Удаляю…".into()); let _ = fs::remove_file(dir.join(p)); for d in p.ancestors().skip(1) { if !d.as_os_str().is_empty() && !dirs.contains(&d.to_path_buf()) { dirs.push(d.into()) } } }
-    for f in ["settings.json", "log.txt", "mic.txt", LISTED] { let _ = fs::remove_file(dir.join(f)); } let _ = fs::remove_dir_all(dir.join("ai")); let _ = fs::remove_dir_all(dir.join("download"));
+    for f in ["settings.json", "log.txt", "mic.txt", "mic-apps.txt", "mic.lock", LISTED] { let _ = fs::remove_file(dir.join(f)); } let _ = fs::remove_dir_all(dir.join("ai")); let _ = fs::remove_dir_all(dir.join("download"));
     dirs.sort_by_key(|d| std::cmp::Reverse(d.components().count())); for d in dirs { let _ = fs::remove_dir(dir.join(d)); } system::no_shortcuts(dir); system::unregister(); Ok(())
 }
 /// A running program cannot delete itself: somebody else does it a moment later.

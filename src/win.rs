@@ -6,7 +6,7 @@ slint::include_modules!();
 
 const COLORS: [u32; 8] = [0x64D2FF, 0xFF9F0A, 0x30D158, 0xFF85A1, 0xDA8FFF, 0xFF6961, 0x66D4CF, 0xFFD60A];
 const VOLUME: [f64; 3] = [0.35, 0.65, 1.0]; const LETTERS: [f64; 3] = [15.0, 18.0, 22.0]; const BACK: [f64; 3] = [1.0, 0.8, 0.55]; const SHOWN: usize = 300;
-const TALK_HINT: &str = "Ты говоришь по-русски, собеседники слышат английский";
+const TALK_HINT: &str = "Ты говоришь по-русски, а в программе, выбранной сверху, слышат английский";
 fn color(c: u32) -> Color { Color::from_argb_encoded(0xFF00_0000 | c) }
 fn near(all: [f64; 3], v: f64) -> i32 { (0..3).min_by(|a, b| (all[*a] - v).abs().total_cmp(&(all[*b] - v).abs())).unwrap() as i32 }
 
@@ -74,10 +74,10 @@ impl State {
             Ev::Note(id, n) => self.edit(false, id, |l| l.note = n), Ev::Drop(id) => self.drop_line(false, id), Ev::Same(a, b) => self.relabel(a, b),
             Ev::Ai(t, bad) => { self.ai_note = if bad { t.clone() } else { String::new() }; self.ai_told = bad || t.starts_with("Лимит"); self.ai_look(Some(t)) }
             Ev::MineState(t, bad) => { if bad { self.w.set_talk(false); self.w.set_my_live("".into()); self.note(&t, true) } self.w.set_talk_hint(if bad { TALK_HINT.into() } else { t.into() }) }
-            Ev::MineLive(t) => if self.w.get_talk() { self.w.set_my_live(if self.talk.last().is_some_and(|l| l.mine && l.by == "перевожу…" && !l.src.is_empty()) { "".into() } else { t.into() }) },
+            Ev::MineLive(t) => if self.w.get_talk() { self.w.set_my_live(if self.talk.last().is_some_and(|l| l.mine && l.by == "перевожу…" && !l.src.is_empty()) { "".into() } else { live_until(t.is_empty()); t.into() }) },
             Ev::MineSrc { id, text } => { self.begin(true, id, -1, text); self.w.set_my_live("".into()) }
             Ev::MineText { id, said, next, done } => self.edit(true, id, |l| { l.said = said; l.next = next; if done && l.by == "перевожу…" { l.by = "озвучиваю…".into() } }),
-            Ev::MineSpoken(id, all) => self.edit(true, id, |l| { l.by = if all { "✓ сказано" } else { "звучит…" }.into(); l.strong = all }), Ev::MineNote(id, n) => self.edit(true, id, |l| l.note = n), Ev::MineDrop(id) => self.drop_line(true, id),
+            Ev::MineSpoken(id, all) => self.edit(true, id, |l| { l.by = if all { "✓ сказано" } else { "звучит…" }.into(); l.strong = all }), Ev::MineNote(id, n) => self.edit(true, id, |l| l.note = n), Ev::MineDrop(id) => { self.drop_line(true, id); self.w.set_my_live("".into()) }
         }
     }
 
@@ -144,12 +144,17 @@ impl State {
     }
     fn apply(&self) {
         let (w, s, e) = (&self.w, &self.s, &self.e); w.set_glass(s.opacity as f32); w.set_size(s.font_size as f32); self.all_fresh(); e.voice.out.volume(s.volume as f32); if self.ready { e.voice.turn(s.speak) }
-        e.fly.store(s.on_the_fly, std::sync::atomic::Ordering::Relaxed); e.set_only(s.online); if e.topic() != s.topic { e.set_topic(&s.topic) } e.mine.own.strength.store(s.mic_filter as u8, std::sync::atomic::Ordering::Relaxed);
+        e.fly.store(s.on_the_fly, std::sync::atomic::Ordering::Relaxed); e.set_only(s.online); e.mine.aim(&s.source); if e.topic() != s.topic { e.set_topic(&s.topic) } e.mine.own.strength.store(s.mic_filter as u8, std::sync::atomic::Ordering::Relaxed);
     }
     fn talk(&mut self) {
         let on = !self.w.get_talk(); self.w.set_talk(on); let e = self.e.clone(); if !on { self.w.set_talk_hint(TALK_HINT.into()); self.w.set_my_live("".into()); return back(move || e.mine.turn_off()) }
         self.w.set_talk_hint("Готовлю английский голос…".into()); back(move || if let Err(x) = e.mine.turn_on() { log(format!("my microphone: {x}")); let t = x.to_string(); ui(move |s| { s.w.set_talk(false); s.w.set_talk_hint(TALK_HINT.into()); s.note(t, true) }) });
     }
+}
+/// The words being said now change all the time; if they stand still for seconds, nothing more is coming, and they must not stay under the talk.
+fn live_until(empty: bool) {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed}; static N: AtomicU32 = AtomicU32::new(0); let n = N.fetch_add(1, Relaxed) + 1; if empty { return }
+    slint::Timer::single_shot(Duration::from_secs(4), move || if N.load(Relaxed) == n { with(|s| s.w.set_my_live("".into())); });
 }
 fn phrases(n: u32) -> &'static str { match (n % 100, n % 10) { (11..=14, _) => "фраз", (_, 1) => "фразу", (_, 2..=4) => "фразы", _ => "фраз" } }
 
@@ -163,7 +168,7 @@ pub fn run() -> Res<()> {
     let w = App::new()?; let e = Engine::new(told); let s = Settings::load(); let rows = Rc::new(VecModel::default()); w.set_rows(ModelRc::from(rows.clone())); place(&w, &s);
     w.set_speak(s.speak); w.set_fly(s.on_the_fly); w.set_online(s.online); w.set_show_src(s.show_english); w.set_pin(s.top_most); w.set_topic(s.topic.as_str().into()); w.set_volume(near(VOLUME, s.volume)); w.set_letters(near(LETTERS, s.font_size)); w.set_back(near(BACK, s.opacity)); w.set_filter(s.mic_filter as i32); w.set_talk_hint(TALK_HINT.into());
     w.on_run(|| { with(State::toggle); }); w.on_open_list(|| { with(|s| { s.fill(); s.w.set_list_open(true) }); }); w.on_changed_setting(|| { with(State::take); }); w.on_choose_ai(|k| { with(|s| if s.w.get_ai() != k || k.is_empty() { s.use_ai(&k, true) }); }); w.on_toggle_talk(|| { with(State::talk); });
-    w.on_pick(|i| { with(|s| if let Some(x) = s.sources.get(i as usize).cloned() { s.s.source = x.key.clone(); s.s.save(); s.w.set_source_title(x.title.as_str().into()); if s.w.get_running() { let e = s.e.clone(); back(move || e.listen(x)) } }); });
+    w.on_pick(|i| { with(|s| if let Some(x) = s.sources.get(i as usize).cloned() { s.s.source = x.key.clone(); s.s.save(); s.e.mine.aim(&x.key); s.w.set_source_title(x.title.as_str().into()); if s.w.get_running() { let e = s.e.clone(); back(move || e.listen(x)) } }); });
     w.on_forget_ai(|k| { with(|s| { s.choice += 1; s.w.set_ai("".into()); s.w.set_need_key(false); s.s.ai.clear(); s.s.save(); let e = s.e.clone(); back(move || e.ai.forget(&k)) }); });
     w.on_key_page(|| if let Err(e) = brains::open_page(brains::KEY_PAGE) { with(|s| s.note(e.to_string(), true)); }); w.on_key_ok(|k| { with(|s| if k.trim().len() < 20 { s.note("Вставь ключ целиком", false) } else { match brains::save_key(&k) { Ok(()) => s.use_ai("gemini", true), Err(e) => s.note(e.to_string(), true) } }); });
     w.on_save(|| { with(State::save); }); w.on_folder(|| { let d = State::dir(); let _ = std::fs::create_dir_all(&d); if let Err(e) = brains::show(&d.to_string_lossy()) { with(|s| s.note(e.to_string(), true)); } });
@@ -224,8 +229,8 @@ fn look(d: PathBuf) {
         act(|s| s.w.window().set_size(slint::LogicalSize::new(560.0, 960.0))), take("tall"), act(|s| s.w.window().set_size(slint::LogicalSize::new(560.0, 640.0))), act(|s| s.w.set_letters(2)), act(State::take), take("big"), act(|s| s.w.set_letters(1)), act(State::take), act(|s| s.w.set_settings(true)), take("set"), act(|s| s.w.window().set_size(slint::LogicalSize::new(560.0, 1150.0))), take("set2"), act(|s| { s.w.set_settings(false); s.w.window().set_size(slint::LogicalSize::new(400.0, 640.0)) }), take("narrow"),
         act(|s| s.w.set_need_key(true)), take("key"), act(|s| { s.w.set_need_key(false); s.fill(); s.w.set_list_open(true) }), take("list"), act(|s| { s.w.set_list_open(false); s.w.set_old_name("Макс".into()); s.w.set_naming(2) }), take("name"), act(|s| { s.named("Макс"); s.w.set_asking(true) }), take("ask"), act(|s| { s.save(); s.unsaved = false; s.w.set_asking(false) }), (100, Box::new(|| { if var("LT_STAY").is_none() { close(); } }))].into())
 }
-/// The real thing for some seconds: LT_SHOT=picture.png|program|seconds.
+/// The real thing for some seconds: LT_SHOT=picture.png|program|seconds. LT_AGAIN=second: my English is turned off and on then.
 fn shot(s: &mut State, x: String) {
-    let p: Vec<String> = x.split('|').map(String::from).collect(); s.s.source = p[1].clone(); s.fill(); s.toggle(); if var("LT_MIC").is_some() || var("LT_TALK").is_some() { s.talk() } let n: u64 = p[2].parse().unwrap_or(20); let f = PathBuf::from(&p[0]);
+    let p: Vec<String> = x.split('|').map(String::from).collect(); s.s.source = p[1].clone(); s.fill(); s.toggle(); if var("LT_MIC").is_some() || var("LT_TALK").is_some() { s.talk() } if let Some(k) = var("LT_AGAIN").and_then(|v| v.parse::<u64>().ok()) { for d in [0, 2] { slint::Timer::single_shot(Duration::from_secs(k + d), || { with(State::talk); }); } } let n: u64 = p[2].parse().unwrap_or(20); let f = PathBuf::from(&p[0]);
     slint::Timer::single_shot(Duration::from_secs(n), move || { with(|s| { snap(&s.w, f); s.unsaved = false }); close(); });
 }

@@ -11,7 +11,7 @@
 - **Переводит по смыслу.** Сленг, шутки и мат звучат так, как их сказал бы живой человек, а не дословно.
 - **Знает термины Unreal Engine и игры Deadlock.** «Draw calls» станут дроколлами, а «Haze» останется Хейз, даже если имя расслышалось неточно. Словарь включается сам, только когда разговор об этом: в обычной беседе level останется уровнем, а seven семёркой.
 - **Различает людей.** Реплики разных собеседников помечены разными цветами, им можно дать имена. Тех, кто говорит по-русски, программа пропускает.
-- **Говорит за тебя по-английски.** Ты говоришь в микрофон по-русски, а в разговоре слышно английский.
+- **Говорит за тебя по-английски.** Ты говоришь в микрофон по-русски, а в выбранной программе слышно английский. Остальные слышат твой обычный голос: например, в игре английский, а в Discord русский.
 - **Сохраняет разговор** в текстовый файл, если попросить.
 - **Уступает место.** Рядом с игрой или тяжёлой программой Lingo сам освобождает видеопамять, если подключён Gemini (это по желанию, см. ниже).
 
@@ -48,7 +48,7 @@
 
 ### Говорить по-английски
 
-Чтобы собеседники слышали перевод, нужен виртуальный микрофон. Подойдёт бесплатный [VB-CABLE](https://vb-audio.com/Cable/): поставь его и перезагрузи компьютер. Потом включи в Lingo «Говорить по-английски». Если в разговоре тебя не слышно, выбери в настройках Discord или игры микрофон «CABLE Output».
+Чтобы собеседники слышали перевод, нужен виртуальный микрофон. Подойдёт бесплатный [VB-CABLE](https://vb-audio.com/Cable/): поставь его и перезагрузи компьютер. Потом включи в Lingo «Говорить по-английски». Английский услышат только в программе, выбранной сверху, а с «Весь компьютер» во всех сразу. В настройках Discord или игры микрофон должен стоять «По умолчанию» (Default). Если программа не умеет брать микрофон по умолчанию, выбери в ней «CABLE Output» вручную.
 
 ### Gemini, если захочется
 
@@ -97,7 +97,7 @@ Lingo говорит голосом своего автора. Это часть
 
 ## In English
 
-Lingo translates live speech into Russian while people are still talking: Discord, games, videos, calls. It listens to the sound of one program, recognises English and French, shows Russian subtitles and can read them aloud. It also works the other way: you speak Russian into your microphone and the others hear English (needs a virtual microphone such as [VB-CABLE](https://vb-audio.com/Cable/)).
+Lingo translates live speech into Russian while people are still talking: Discord, games, videos, calls. It listens to the sound of one program, recognises English and French, shows Russian subtitles and can read them aloud. It also works the other way: you speak Russian into your microphone and the program you chose gets English, while the others keep your real voice (its microphone must be set to "Default"; needs a virtual microphone such as [VB-CABLE](https://vb-audio.com/Cable/)).
 
 It knows the vocabulary of Unreal Engine and the names of the game Deadlock, and uses them only while the talk is about them.
 

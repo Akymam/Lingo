@@ -23,7 +23,7 @@ const MODEL_GB: f64 = 8.6; const VOICE_GB: f64 = 0.3;
 
 impl Engine {
     pub fn new(ui: impl Fn(Ev) + Send + Sync + 'static) -> Arc<Engine> {
-        restore_mic(); let maker = Arc::new(Maker::new());
+        for _ in 0..20 { if let Some(f) = mic_keeper() { static HELD: OnceLock<std::fs::File> = OnceLock::new(); let _ = HELD.set(f); break } std::thread::sleep(Duration::from_millis(50)) } restore_mic(); let maker = Arc::new(Maker::new());
         Arc::new_cyclic(|me: &std::sync::Weak<Engine>| {
             let (a, b, c) = (me.clone(), me.clone(), me.clone());
             Engine { ui: Box::new(ui), llm: Arc::new(var("LT_SERVER").and_then(|u| Llm::at(&u).ok()).unwrap_or_else(Llm::new)), voice: Voice::new(maker.clone(), Kind::Russian, move |t| match t { Told::Trouble(t) => if let Some(e) = a.upgrade() { e.tell(Ev::Status(t, true)) }, Told::Loaded => if let Some(e) = a.upgrade() { e.tell(Ev::VoiceReady) }, Told::Start(-1, ..) => if let Some(e) = a.upgrade() { e.tell(Ev::Sample) }, Told::Start(id, t, ago) => trace(|| format!("[{id}] voice +{ago:.2} {t}")), Told::Skipped(id) => trace(|| format!("[{id}] skipped")), Told::End(_) => {} }), maker,
@@ -74,7 +74,7 @@ impl Engine {
             std::thread::sleep(Duration::from_secs(3)); let up = self.llm.up(); if self.quit.load(SeqCst) { return }
             // nobody has talked for a while: the memory is for other programs, the models come back from the disk in a moment
             let rest = crate::quiet::idle() > 45.0; if rest && !rested { crate::child::trim_self(); if let Some(p) = self.llm.pid() { crate::child::trim(p) } } rested = rest;
-            if let Some(s) = self.speech.get() { s.short(!up); }
+            if let Some(s) = self.speech.get() { s.short(!up); } self.mine.short(!up); if mic_left() && !self.mine.on() { route_mic(ALL, "", &|| !self.mine.on()); }
             low = if Self::forced().is_none() && room::look().ram < 2.5 { low + 1 } else { 0 }; if low == 3 { self.ai.one_ear() } // almost nothing left
             if up {
                 free = 0; let only = self.only.load(SeqCst); let sure = |a: &Assist| a.on() && a.healthy() && !a.connecting(); // who translates instead must be there first

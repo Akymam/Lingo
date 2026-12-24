@@ -146,7 +146,7 @@ impl Voice {
             let mut g = lock(&self.todo);
             loop {
                 if g.stop { return }
-                if !g.q.is_empty() && self.out.left() < LEAD { break }
+                if let Some(p) = g.q.front() && self.out.left() < if p.end && matches!(self.kind, Kind::English(_)) { 1.4 } else { LEAD } { break } // a whole phrase cannot change any more: it is made while the previous one is still heard
                 let ms = if g.q.is_empty() { 500 } else { 15 }; g = self.new.wait_timeout(g, Duration::from_millis(ms)).map(|x| x.0).unwrap_or_else(|e| e.into_inner().0);
             }
             // everything that has come for this phrase meanwhile goes together
@@ -191,7 +191,8 @@ impl Voice {
         match &self.kind {
             Kind::English(m) => {
                 let t = if go { format!("{},", t.trim_end_matches([',', ' '])) } else { t.to_string() }; if t.is_empty() { return Ok(()) }
-                let a = m.say(&t, 16, 1.05); self.maker.own(&a, m.rate, go, &mut |p| got(p, RATE)); Ok(())
+                let all = parts(&t); let n = all.len();
+                for (i, s) in all.into_iter().enumerate() { let t0 = now(); let a = m.say(s, 16, 1.05); let t1 = now(); self.maker.own(&a, m.rate, go || i + 1 < n, &mut |p| got(p, RATE)); trace(|| format!("words {:.0} ms, timbre {:.0} ms, sound {:.1} s: {s}", (t1 - t0) * 1000.0, (now() - t1) * 1000.0, a.len() as f64 / m.rate as f64)) } Ok(())
             }
             Kind::Russian => {
                 if self.bad.load(Relaxed) < 3 || !Mouth::spare() {
@@ -206,6 +207,16 @@ impl Voice {
             }
         }
     }
+}
+
+/// Sentences, and long ones at their commas: the first part is heard while the rest is being made.
+fn parts(t: &str) -> Vec<&str> {
+    let mut r = vec![]; let mut from = 0; let words = |s: &str| s.split_whitespace().count();
+    for (i, c) in t.char_indices() {
+        if !".?!,".contains(c) || !t[i + 1..].starts_with(' ') { continue } let (a, b) = (&t[from..=i], &t[i + 1..]);
+        if words(a) >= if c == ',' { 4 } else { 2 } && words(b) >= if c == ',' { 4 } else { 1 } && !["Mr.", "Mrs.", "Ms.", "Dr.", "vs.", "etc.", "e.g.", "i.e."].iter().any(|x| a.ends_with(x)) { r.push(a.trim()); from = i + 1 }
+    }
+    r.push(t[from..].trim()); r.retain(|s| !s.is_empty()); r
 }
 
 /// At least three words, most of them in the same order. Shorter ones ("да, понял") people say themselves.
