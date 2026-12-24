@@ -25,7 +25,7 @@ pub fn run(a: &[String]) -> Res<()> {
         "script" => script(arg(2), arg(3).parse().unwrap_or(0.0))?,
         "holes" => holes(arg(2))?,
         "devices" => devices(),
-        "follow" => follow(a[2].parse()?)?, "route" => println!("routed: {}", audio::route_mic(&a[2], &audio::cable().ok_or("no cable")?.mic, &|| true)),
+        "may" => audio::may_route(&a[2]), "follow" => follow(a[2].parse()?)?, "route" => println!("routed: {}", audio::route_mic(&a[2], &audio::cable().ok_or("no cable")?.mic, &|| true)),
         "fast" => crate::quiet::prepare()?,
         "all" => all(arg(2), arg(3), arg(4).parse().unwrap_or(30.0))?,
         "ears" => ears(arg(2), arg(3), arg(4))?,

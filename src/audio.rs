@@ -222,12 +222,18 @@ fn long_name(mic: &str) -> String { format!(r"\\?\SWD#MMDEVAPI#{mic}#{{2eef81be-
 fn path(pid: u32) -> Option<String> { unsafe { let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?; let (mut b, mut n) = ([0u16; 1024], 1024); let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n); let _ = CloseHandle(h); r.ok()?; Some(String::from_utf16_lossy(&b[..n as usize])) } }
 
 /// The processes that may take the microphone for this program. A game from Steam often leaves its voice chat to Steam.
-fn takers(key: &str) -> Vec<(u32, String)> {
+/// All processes of each of them: Windows agrees only to those that have already used sound (a browser, Discord or Steam has one or two of them among many).
+fn takers(key: &str) -> Vec<(Vec<u32>, String)> {
     let p = programs(); let mut names = vec![key.to_lowercase()];
     if p.values().any(|x| same(&x.name, key) && p.get(&x.parent).is_some_and(|q| same(&q.name, "steam"))) { names.push("steam".into()) }
     if names.iter().any(|n| n == "steam") { names.push("steamwebhelper".into()) } if same(key, "ms-teams") { names.push("msedgewebview2".into()) }
-    let mut r: Vec<(u32, String)> = vec![]; for (i, x) in &p { if names.contains(&x.name.to_lowercase()) && let Some(f) = path(*i) && !r.iter().any(|y| same(&y.1, &f)) { r.push((*i, f)) } } r
+    let loud = sounding(); let mut r: Vec<(Vec<u32>, String)> = vec![]; for n in &names { for (i, x) in &p { if x.name.to_lowercase() == *n && let Some(f) = path(*i) { match r.iter_mut().find(|y| same(&y.1, &f)) { Some(y) => y.0.push(*i), None => r.push((vec![*i], f)) } } } }
+    for y in &mut r { y.0.sort_by_key(|i| (!loud.contains(i), *i)) } r
 }
+/// The first process of the program that Windows agrees to. An error: all of them were refused.
+fn agreed<T>(all: &[u32], f: impl Fn(u32) -> Res<T>) -> Res<T> { let mut r = Err("программа закрыта".into()); for i in all { r = f(*i); if r.is_ok() { break } } r }
+/// For checks: which processes Windows agrees to change; gives them what they have already.
+pub fn may_route(key: &str) { let Ok(a) = app_devices() else { return println!("no") }; for (all, f) in takers(key) { println!("{f}"); for i in all { let was = app_mic(&a, i, eConsole); println!("  {i}: {was:?} {:?}", was.as_ref().ok().map(|w| set_app_mic(&a, i, eConsole, w).map_err(|e| e.to_string()))) } } }
 /// Is `name` heard as the program `key`?
 pub fn speaks_for(name: &str, key: &str) -> bool { same(name, key) || takers(key).iter().any(|t| t.1.to_lowercase().ends_with(&format!("\\{}.exe", name.to_lowercase()))) }
 
@@ -235,8 +241,11 @@ pub fn speaks_for(name: &str, key: &str) -> bool { same(name, key) || takers(key
 pub fn mic_left() -> bool { kept_apps().exists() }
 /// Only one Lingo at a time gives microphones back: the running one, otherwise its guard. None: somebody else holds it.
 pub fn mic_keeper() -> Option<std::fs::File> { use std::os::windows::fs::OpenOptionsExt; std::fs::OpenOptions::new().create(true).write(true).truncate(false).share_mode(0).open(ROOT.join("mic.lock")).ok() }
+fn log_once(t: String) { static SAID: Mutex<Vec<String>> = Mutex::new(vec![]); let mut g = lock(&SAID); if !g.contains(&t) { log(&t); g.push(t) } }
 fn kept_apps() -> std::path::PathBuf { ROOT.join("mic-apps.txt") } // program, what it had for the three roles: is there only while it is replaced
-/// Only the program `key` gets the microphone `mic`, the others get back what they had. ALL: everybody gets back.
+/// The chosen program is closed or has not touched sound yet, so it has no microphone to change.
+pub static WAITS: AtomicBool = AtomicBool::new(false);
+/// False: this Windows cannot do it at all. Only the program `key` gets the microphone `mic`, the others get back what they had. ALL: everybody gets back.
 pub fn route_mic(key: &str, mic: &str, go: &dyn Fn() -> bool) -> bool {
     static ONE: Mutex<()> = Mutex::new(()); let _one = lock(&ONE); if !go() { return false }
     let was: Vec<Vec<String>> = std::fs::read_to_string(kept_apps()).unwrap_or_default().lines().map(|l| l.split('\t').map(String::from).collect()).filter(|l: &Vec<String>| l.len() == 4).collect();
@@ -244,16 +253,19 @@ pub fn route_mic(key: &str, mic: &str, go: &dyn Fn() -> bool) -> bool {
     let write = |v: &[Vec<String>]| if v.is_empty() { let _ = std::fs::remove_file(kept_apps()); Ok(()) } else { std::fs::write(kept_apps(), v.iter().map(|l| l.join("\t")).collect::<Vec<_>>().join("\n")) };
     let want = if key == ALL { vec![] } else { takers(key) }; let mut left = vec![];
     for l in &was { if want.iter().any(|w| same(&w.1, &l[0])) { left.push(l.clone()); continue }
-        let alive = programs().into_iter().find(|(i, x)| l[0].to_lowercase().ends_with(&format!("\\{}.exe", x.name.to_lowercase())) && path(*i).is_some_and(|f| same(&f, &l[0]))).map(|x| x.0);
-        for (r, old) in ROLES.into_iter().zip(&l[1..]) { if let Err(e) = match alive { Some(i) => set_app_mic(&a, i, r, old), None => forget_app_mic(&l[0], r, old) } { log(format!("microphone of {}: {e}", l[0])); if alive.is_some() && !left.contains(l) { left.push(l.clone()) } } }
-        if alive.is_none() && !left.contains(l) && std::path::Path::new(&l[0]).exists() { left.push(l.clone()) } // closed: Windows may still remember it, so once more when the program is opened
+        let alive: Vec<u32> = programs().into_iter().filter(|(i, x)| l[0].to_lowercase().ends_with(&format!("\\{}.exe", x.name.to_lowercase())) && path(*i).is_some_and(|f| same(&f, &l[0]))).map(|x| x.0).collect();
+        for (r, old) in ROLES.into_iter().zip(&l[1..]) { if let Err(e) = if alive.is_empty() { forget_app_mic(&l[0], r, old) } else { agreed(&alive, |i| set_app_mic(&a, i, r, old)) } { log_once(format!("microphone of {}: {e}", l[0])); if !left.contains(l) { left.push(l.clone()) } } }
+        if alive.is_empty() && !left.contains(l) && std::path::Path::new(&l[0]).exists() { left.push(l.clone()) } // closed: Windows may still remember it, so once more when the program is opened
     }
-    let dev = long_name(mic); let mut ok = true;
-    for (i, f) in &want {
-        if !left.iter().any(|l| same(&l[0], f)) { let mut l = vec![f.clone()]; for r in ROLES { l.push(app_mic(&a, *i, r).ok().filter(|d| !same(d, &dev)).unwrap_or_default()) } left.push(l); if let Err(e) = write(&left) { log(format!("mic-apps.txt: {e}")); return false } }
-        for r in ROLES { if app_mic(&a, *i, r).is_ok_and(|d| same(&d, &dev)) { continue } if let Err(e) = set_app_mic(&a, *i, r, &dev) { log(format!("microphone of {f}: {e}")); ok = false } }
+    let dev = long_name(mic); let mut wait = true;
+    for (n, (all, f)) in want.iter().enumerate() {
+        let was_new = !left.iter().any(|l| same(&l[0], f));
+        if !left.iter().any(|l| same(&l[0], f)) { let mut l = vec![f.clone()]; for r in ROLES { l.push(agreed(all, |i| app_mic(&a, i, r)).ok().filter(|d| !same(d, &dev)).unwrap_or_default()) } left.push(l); if let Err(e) = write(&left) { log(format!("mic-apps.txt: {e}")); return false } }
+        let mut bad = false; let one = all.iter().copied().find(|i| app_mic(&a, *i, eConsole).is_ok());
+        for r in ROLES { let Some(i) = one else { bad = true; break }; if app_mic(&a, i, r).is_ok_and(|d| same(&d, &dev)) { continue } if let Err(e) = set_app_mic(&a, i, r, &dev) { log_once(format!("microphone of {f}: {e}")); bad = true } }
+        if !bad && n == 0 { wait = false } if bad && was_new { left.retain(|l| !same(&l[0], f)) } // no sound in it yet: once more a little later
     }
-    let _ = write(&left); ok
+    let _ = write(&left); WAITS.store(wait, Relaxed); true
 }
 /// The program is closed, so Windows cannot be asked through it: its own note about the program is changed.
 fn forget_app_mic(exe: &str, r: ERole, old: &str) -> Res<()> {

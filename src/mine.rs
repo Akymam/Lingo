@@ -63,7 +63,7 @@ fn who_listens(e: &Engine, r: &Run, _: &str) {
         std::thread::sleep(Duration::from_millis(400)); let key = lock(&e.mine.to).clone(); n += 1; if key == to && n % 5 != 0 { continue }
         if e.mine.gives() && (key != ALL || key != to) { if r.stop.load(SeqCst) { return } match give(&key, r) { Ok(()) => bad = 0, Err(x) => { bad += 1; if bad == 3 { return e.mine.trouble(r, &x.to_string()) } } } } to = key;
         let mut l: Vec<String> = listeners(&r.cable.mic).into_iter().map(|n| title(if to != ALL && speaks_for(&n, &to) { &to } else { &n })).collect(); l.sort(); l.dedup();
-        let t = if !l.is_empty() { format!("{IDLE}. Английский слышат в {}", l.join(", ")) } else if to == ALL { format!("{IDLE}. Пока тебя никто не слушает") } else { format!("{IDLE}. Английский услышат только в {}", title(&to)) };
+        let t = if !l.is_empty() { format!("{IDLE}. Английский слышат в {}", l.join(", ")) } else if to == ALL { format!("{IDLE}. Пока тебя никто не слушает") } else if WAITS.load(Relaxed) { format!("Включено. Жду, когда {} запустится и включит звук", title(&to)) } else { format!("{IDLE}. Английский услышат только в {}", title(&to)) };
         if t != was && !r.stop.load(SeqCst) { e.tell(Ev::MineState(t.clone(), false)); was = t }
     }
 }

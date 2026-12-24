@@ -23,7 +23,7 @@ const MODEL_GB: f64 = 8.6; const VOICE_GB: f64 = 0.3;
 
 impl Engine {
     pub fn new(ui: impl Fn(Ev) + Send + Sync + 'static) -> Arc<Engine> {
-        for _ in 0..20 { if let Some(f) = mic_keeper() { static HELD: OnceLock<std::fs::File> = OnceLock::new(); let _ = HELD.set(f); break } std::thread::sleep(Duration::from_millis(50)) } restore_mic(); let maker = Arc::new(Maker::new());
+        for _ in 0..20 { if let Some(f) = mic_keeper() { static HELD: OnceLock<std::fs::File> = OnceLock::new(); let _ = HELD.set(f); break } std::thread::sleep(Duration::from_millis(50)) } restore_mic_apart(); if mic_left() { start_guard() } let maker = Arc::new(Maker::new());
         Arc::new_cyclic(|me: &std::sync::Weak<Engine>| {
             let (a, b, c) = (me.clone(), me.clone(), me.clone());
             Engine { ui: Box::new(ui), llm: Arc::new(var("LT_SERVER").and_then(|u| Llm::at(&u).ok()).unwrap_or_else(Llm::new)), voice: Voice::new(maker.clone(), Kind::Russian, move |t| match t { Told::Trouble(t) => if let Some(e) = a.upgrade() { e.tell(Ev::Status(t, true)) }, Told::Loaded => if let Some(e) = a.upgrade() { e.tell(Ev::VoiceReady) }, Told::Start(-1, ..) => if let Some(e) = a.upgrade() { e.tell(Ev::Sample) }, Told::Start(id, t, ago) => trace(|| format!("[{id}] voice +{ago:.2} {t}")), Told::Skipped(id) => trace(|| format!("[{id}] skipped")), Told::End(_) => {} }), maker,
