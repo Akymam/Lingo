@@ -14,11 +14,11 @@ const TURNS: u32 = 40; const CHARS: usize = 14000;
 static TRIVIAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^\W*((yeah|yes|yep|yup|no|nope|okay|ok|right|sure|mhm|mm-?hmm|uh-?huh|thanks|thank you|hello|hi|hey|bye|cool|nice|great|oui|non|ouais|merci|bonjour|salut|voilà|d'accord)\W*){1,3}$").unwrap());
 
 #[derive(Default)] struct Talk { wait: VecDeque<Phrase>, talk: VecDeque<String>, quiet: Vec<String>, topic: String, fresh: bool, kind: String, name: &'static str, rest: f64, stop: Arc<AtomicBool>, bell: Option<Sender<()>> }
-pub struct Assist { mine: bool, t: Mutex<Talk>, switch: Mutex<()>, ear: Mutex<Option<Arc<Ear>>>, connecting: AtomicBool, healthy: AtomicBool, state: Box<dyn Fn(String, bool) + Send + Sync>, behind: Box<dyn Fn() -> f64 + Send + Sync> }
+pub struct Assist { mine: bool, t: Mutex<Talk>, switch: Mutex<()>, ear: Mutex<Option<Arc<Ear>>>, connecting: AtomicBool, healthy: AtomicBool, /** Nobody else translates: every phrase is wanted. */ pub only: AtomicBool, state: Box<dyn Fn(String, bool) + Send + Sync>, behind: Box<dyn Fn() -> f64 + Send + Sync> }
 
 impl Assist {
     /// `mine`: the user's Russian into English. `state`: text for the person, is it trouble. `behind`: seconds the voice is behind the talk.
-    pub fn new(mine: bool, state: impl Fn(String, bool) + Send + Sync + 'static, behind: impl Fn() -> f64 + Send + Sync + 'static) -> Arc<Assist> { Arc::new(Assist { mine, t: Default::default(), switch: Mutex::new(()), ear: Mutex::new(None), connecting: AtomicBool::new(false), healthy: AtomicBool::new(false), state: Box::new(state), behind: Box::new(behind) }) }
+    pub fn new(mine: bool, state: impl Fn(String, bool) + Send + Sync + 'static, behind: impl Fn() -> f64 + Send + Sync + 'static) -> Arc<Assist> { Arc::new(Assist { mine, t: Default::default(), switch: Mutex::new(()), ear: Mutex::new(None), connecting: AtomicBool::new(false), healthy: AtomicBool::new(false), only: AtomicBool::new(false), state: Box::new(state), behind: Box::new(behind) }) }
     pub fn kind(&self) -> String { lock(&self.t).kind.clone() }
     pub fn name(&self) -> &'static str { lock(&self.t).name }
     pub fn on(&self) -> bool { let g = lock(&self.t); !g.kind.is_empty() && now() >= g.rest }
@@ -40,7 +40,7 @@ impl Assist {
     pub fn choose(self: &Arc<Self>, kind: &str, ask: bool) -> bool {
         lock(&self.t).stop.store(true, SeqCst); let _one = lock(&self.switch); let flag = Arc::new(AtomicBool::new(false));
         let old = { let mut g = lock(&self.t); g.kind.clear(); g.name = ""; g.bell = None; g.talk.clear(); g.quiet.clear(); g.stop = flag.clone(); std::mem::take(&mut g.wait) }; drop(old);
-        if kind.is_empty() { self.ear(None); (self.state)("Перевожу только на этом компьютере".into(), false); return true; }
+        if kind.is_empty() { self.ear(None); (self.state)(if self.only.load(Relaxed) { "Выбери нейросеть, без неё переводить некому" } else { "Перевожу только на этом компьютере" }.into(), false); return true; }
         self.connecting.store(true, SeqCst); let mut b = make(kind, if self.mine { "-my" } else { "" }); let name = b.name(); let s = Stop { flag: flag.clone(), until: 0.0 }; let tell = |t: String| (self.state)(t, false);
         tell(format!("Подключаю {name}…")); let rules = self.rules(); let mut r = b.start(&rules, &s.within(40.0));
         if matches!(r, Err(Fail::SignIn(_))) && ask && kind != "gemini" {
@@ -62,7 +62,7 @@ impl Assist {
     /// The better translation comes to `then`, or nothing if there will be none.
     pub fn improve(&self, mut p: Phrase) {
         if !self.on() || !self.mine && language(&p.src) == "RU" { return p.answer(None).then_some(()).unwrap_or(()) }
-        let mut g = lock(&self.t); if !self.mine && TRIVIAL.is_match(&p.src) { g.quiet.push(format!("# {}: {}", p.who, p.src)); drop(g); p.answer(None); return }
+        let mut g = lock(&self.t); if !self.mine && !self.only.load(Relaxed) && TRIVIAL.is_match(&p.src) { g.quiet.push(format!("# {}: {}", p.who, p.src)); drop(g); p.answer(None); return }
         g.wait.push_back(p); if let Some(b) = &g.bell { let _ = b.send(()); }
     }
     /// Something the AI should know about but not translate.
@@ -96,11 +96,11 @@ impl Assist {
             match r {
                 Ok(()) => {
                     fails = 0; self.healthy.store(true, SeqCst); if std::mem::take(&mut trouble) { (self.state)(format!("{name} снова на связи"), false) }
-                    if b.share() >= 0.9 && !warned { warned = true; (self.state)(format!("Лимит {name} почти закончился: {:.0}%. Потом буду переводить сам", b.share() * 100.0), false) }
+                    if b.share() >= 0.9 && !warned { warned = true; (self.state)(format!("Лимит {name} почти закончился: {:.0}%. {}", b.share() * 100.0, if self.only.load(Relaxed) { "Потом переводить будет некому" } else { "Потом буду переводить сам" }), false) }
                 }
                 Err(e) => {
-                    log(format!("{name}: {}", e.text(name))); turns = TURNS; self.healthy.store(false, SeqCst); fails += 1;
-                    let rest = match &e { Fail::Limit(t) => Some((300.0, format!("{t}. Пока перевожу сам"))), Fail::SignIn(t) => Some((f64::MAX, format!("{t}. Пока перевожу сам"))), _ if fails >= 3 => Some((30.0, format!("{name} не отвечает. Пока перевожу сам"))), _ => None };
+                    log(format!("{name}: {}", e.text(name))); turns = TURNS; self.healthy.store(false, SeqCst); fails += 1; let then = if self.only.load(Relaxed) { "Пока переводить некому" } else { "Пока перевожу сам" };
+                    let rest = match &e { Fail::Limit(t) => Some((300.0, format!("{t}. {then}"))), Fail::SignIn(t) => Some((f64::MAX, format!("{t}. {then}"))), _ if fails >= 3 => Some((30.0, format!("{name} не отвечает. {then}"))), _ => None };
                     if let Some((sec, t)) = rest { fails = 0; trouble = true; let old = { let mut g = lock(&self.t); g.rest = now() + sec; std::mem::take(&mut g.wait) }; drop(old); (self.state)(t, true) }
                 }
             }

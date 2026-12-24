@@ -112,8 +112,8 @@ impl State {
     fn ai_look(&self, text: Option<String>) {
         let on = !self.e.ai.kind().is_empty(); let wait = self.e.ai.connecting() && !on; let n = self.ai_done;
         let text = match text { Some(t) if !(on && t.contains("подключён")) => t, _ => if n == 0 { format!("{} на связи, жду первую фразу", self.e.ai.name()) } else { format!("{} на связи, проверил {n} {}", self.e.ai.name(), phrases(n)) } };
-        self.w.set_ai_line(if !self.ai_note.is_empty() { self.ai_note.as_str().into() } else if !on && !wait { "Перевожу сам, без интернета".into() } else { text.into() });
-        self.w.set_ai_look(if !self.ai_note.is_empty() { 3 } else if on { 2 } else if wait { 1 } else { 0 })
+        self.w.set_ai_line(if !self.ai_note.is_empty() { self.ai_note.as_str().into() } else if !on && !wait { if self.s.online { "Выбери нейросеть, без неё переводить некому" } else { "Перевожу сам, без интернета" }.into() } else { text.into() });
+        self.w.set_ai_look(if !self.ai_note.is_empty() { 3 } else if on { 2 } else if wait { 1 } else if self.s.online { 3 } else { 0 })
     }
     fn use_ai(&mut self, kind: &str, ask: bool) {
         self.choice += 1; let mine = self.choice; self.w.set_ai(kind.into()); self.ai_note.clear(); self.ai_done = 0; self.ai_told = false; self.w.set_need_key(false); let (e, k) = (self.e.clone(), kind.to_string());
@@ -138,13 +138,13 @@ impl State {
         if on { back(move || e.listen(src)) } else { back(move || { e.stop(); ui(|s| s.note("Остановлено", false)) }) }
     }
     fn take(&mut self) {
-        let (w, s) = (&self.w, &mut self.s); s.speak = w.get_speak(); s.on_the_fly = w.get_fly(); s.show_english = w.get_show_src(); s.top_most = w.get_pin(); s.topic = w.get_topic().into();
+        let (w, s) = (&self.w, &mut self.s); s.speak = w.get_speak(); s.on_the_fly = w.get_fly(); let online = s.online != w.get_online(); s.online = w.get_online(); s.show_english = w.get_show_src(); s.top_most = w.get_pin(); s.topic = w.get_topic().into();
         if near(VOLUME, s.volume) != w.get_volume() { s.volume = VOLUME[w.get_volume() as usize] } if near(LETTERS, s.font_size) != w.get_letters() { s.font_size = LETTERS[w.get_letters() as usize] } if near(BACK, s.opacity) != w.get_back() { s.opacity = BACK[w.get_back() as usize] } s.mic_filter = w.get_filter() as f64;
-        self.apply(); self.s.save()
+        self.apply(); self.s.save(); if online { self.ai_look(None) }
     }
     fn apply(&self) {
         let (w, s, e) = (&self.w, &self.s, &self.e); w.set_glass(s.opacity as f32); w.set_size(s.font_size as f32); self.all_fresh(); e.voice.out.volume(s.volume as f32); if self.ready { e.voice.turn(s.speak) }
-        e.fly.store(s.on_the_fly, std::sync::atomic::Ordering::Relaxed); if e.topic() != s.topic { e.set_topic(&s.topic) } e.mine.own.strength.store(s.mic_filter as u8, std::sync::atomic::Ordering::Relaxed);
+        e.fly.store(s.on_the_fly, std::sync::atomic::Ordering::Relaxed); e.set_only(s.online); if e.topic() != s.topic { e.set_topic(&s.topic) } e.mine.own.strength.store(s.mic_filter as u8, std::sync::atomic::Ordering::Relaxed);
     }
     fn talk(&mut self) {
         let on = !self.w.get_talk(); self.w.set_talk(on); let e = self.e.clone(); if !on { self.w.set_talk_hint(TALK_HINT.into()); self.w.set_my_live("".into()); return back(move || e.mine.turn_off()) }
@@ -161,7 +161,7 @@ fn close() -> bool {
 
 pub fn run() -> Res<()> {
     let w = App::new()?; let e = Engine::new(told); let s = Settings::load(); let rows = Rc::new(VecModel::default()); w.set_rows(ModelRc::from(rows.clone())); place(&w, &s);
-    w.set_speak(s.speak); w.set_fly(s.on_the_fly); w.set_show_src(s.show_english); w.set_pin(s.top_most); w.set_topic(s.topic.as_str().into()); w.set_volume(near(VOLUME, s.volume)); w.set_letters(near(LETTERS, s.font_size)); w.set_back(near(BACK, s.opacity)); w.set_filter(s.mic_filter as i32); w.set_talk_hint(TALK_HINT.into());
+    w.set_speak(s.speak); w.set_fly(s.on_the_fly); w.set_online(s.online); w.set_show_src(s.show_english); w.set_pin(s.top_most); w.set_topic(s.topic.as_str().into()); w.set_volume(near(VOLUME, s.volume)); w.set_letters(near(LETTERS, s.font_size)); w.set_back(near(BACK, s.opacity)); w.set_filter(s.mic_filter as i32); w.set_talk_hint(TALK_HINT.into());
     w.on_run(|| { with(State::toggle); }); w.on_open_list(|| { with(|s| { s.fill(); s.w.set_list_open(true) }); }); w.on_changed_setting(|| { with(State::take); }); w.on_choose_ai(|k| { with(|s| if s.w.get_ai() != k || k.is_empty() { s.use_ai(&k, true) }); }); w.on_toggle_talk(|| { with(State::talk); });
     w.on_pick(|i| { with(|s| if let Some(x) = s.sources.get(i as usize).cloned() { s.s.source = x.key.clone(); s.s.save(); s.w.set_source_title(x.title.as_str().into()); if s.w.get_running() { let e = s.e.clone(); back(move || e.listen(x)) } }); });
     w.on_forget_ai(|k| { with(|s| { s.choice += 1; s.w.set_ai("".into()); s.w.set_need_key(false); s.s.ai.clear(); s.s.save(); let e = s.e.clone(); back(move || e.ai.forget(&k)) }); });
@@ -178,7 +178,7 @@ pub fn run() -> Res<()> {
     with(|s| { s.fill(); s.hint(); s.apply() });
     if let Some(d) = var("LT_LOOK") { look(d.into()) } else {
         back(move || { let r = e.load(ai).map_err(|x| x.to_string()); let why = if r.is_err() { e.llm.trouble() } else { String::new() }; ui(move |s| match r {
-            Ok(()) => { s.ready = true; s.w.set_ready(true); s.w.set_talk_ready(true); s.w.set_ai_ready(true); s.apply(); s.note(if s.e.voice.on() && !s.e.voice.loaded() { WARMING } else { "Готово, можно начинать" }, false); if !s.s.ai.is_empty() { let k = s.s.ai.clone(); s.use_ai(&k, false) } if let Some(x) = var("LT_SHOT") { shot(s, x) } }
+            Ok(()) => { s.ready = true; s.w.set_ready(true); s.w.set_talk_ready(true); s.w.set_ai_ready(true); s.apply(); s.note(if s.e.voice.on() && !s.e.voice.loaded() { WARMING } else { "Готово, можно начинать" }, false); if !s.s.ai.is_empty() { let k = s.s.ai.clone(); s.use_ai(&k, false) } else if s.s.online { s.ai_look(None) } if let Some(x) = var("LT_SHOT") { shot(s, x) } }
             Err(x) => { log(format!("{x}\n{why}")); s.note(x, true) }
         }) });
     }

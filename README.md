@@ -17,14 +17,15 @@
 
 ## Что нужно
 
-| | |
-|---|---|
-| Система | Windows 10 или 11, 64 бита |
-| Видеокарта | NVIDIA RTX 20-й серии или новее, **12 ГБ видеопамяти** (занимает около 9 ГБ), свежий драйвер |
-| Оперативная память | от 16 ГБ (сама программа занимает около 1 ГБ) |
-| Место на диске | 12 ГБ, на время установки 15 ГБ |
+| | Минимум | Чтобы было комфортно |
+|---|---|---|
+| Система | Windows 10 или 11, 64 бита | то же |
+| Видеокарта | NVIDIA RTX 20-й серии или новее, **12 ГБ видеопамяти** (занимает около 9 ГБ), свежий драйвер | 16 ГБ рядом с лёгкой игрой, 24 ГБ рядом с тяжёлой |
+| Процессор | 6 ядер | 8 ядер и больше |
+| Оперативная память | 16 ГБ (программа занимает 1,5–2 ГБ во время разговора) | 32 ГБ |
+| Место на диске | 12 ГБ, на время установки 15 ГБ | то же |
 
-Без видеокарты NVIDIA перевод работать не будет.
+Проверено на одном компьютере: RTX 3090, Core i7-12700K, 32 ГБ. Остальное это оценка: на картах послабее перевод может отставать, когда говорят сразу двое. Без видеокарты NVIDIA программа не проверялась.
 
 ## Как установить
 
@@ -52,6 +53,8 @@
 ### Gemini, если захочется
 
 Lingo полностью работает сам. Можно дополнительно подключить Gemini по бесплатному ключу Google: он сверяет перевод со смыслом всего разговора. Тогда **текст** разговора уходит в Google, звук не уходит никуда.
+
+**Если видеопамять нужна игре,** включи в настройках «Переводить через интернет». Тогда переводит только Gemini, а Lingo занимает около 0,2 ГБ видеопамяти вместо 9. Взамен перевод приходит после конца фразы, на пару секунд позже, и без интернета или при исчерпанном лимите ключа переводить будет некому. По умолчанию галочка выключена.
 
 ## Приватность
 
@@ -98,9 +101,11 @@ Lingo translates live speech into Russian while people are still talking: Discor
 
 It knows the vocabulary of Unreal Engine and the names of the game Deadlock, and uses them only while the talk is about them.
 
-Everything runs locally: speech recognition, translation (Gemma 4 12B through llama.cpp) and voices. No account, no telemetry. The interface is in Russian.
+By default everything runs locally: speech recognition, translation (Gemma 4 12B through llama.cpp) and voices. No account, no telemetry. The interface is in Russian.
 
-**Requirements:** Windows 10/11 x64, NVIDIA RTX 20 series or newer with 12 GB of video memory, 16 GB of RAM, 12 GB of disk space.
+**Requirements:** Windows 10/11 x64, NVIDIA RTX 20 series or newer with 12 GB of video memory (16–24 GB next to a game), 6 CPU cores, 16 GB of RAM, 12 GB of disk space (15 GB while installing). Tested on one computer only: RTX 3090, Core i7-12700K, 32 GB.
+
+**Need the video memory for a game?** Connect Gemini with your own Google key and turn on «Переводить через интернет» in the settings: the local model stays off the card (about 0.2 GB instead of 9), the text of the talk goes to Google, and the translation comes a couple of seconds later.
 
 **Install:** download `Lingo-Setup.exe` from the [latest release](../../releases/latest) and run it; it downloads the rest (about 9.3 GB) and checks every file. The installer is not signed, so SmartScreen will ask: *More info → Run anyway*.
 
